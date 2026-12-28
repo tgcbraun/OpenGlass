@@ -2,6 +2,8 @@ using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO.MemoryMappedFiles;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.X86;
 
 record Target(int Id, int Width, int Height, int Flags, int Updates)
 {
@@ -78,6 +80,8 @@ readonly record struct Slice(int Id,Rectangle Bounds);
 
 sealed class CaptureChannel : IDisposable
 {
+    internal DirectMetrics? Metrics;
+    internal long ReadStart;
     readonly MemoryMappedFile map;
     readonly MemoryMappedViewAccessor shared;
     int previous, requested;
@@ -175,6 +179,7 @@ sealed class CaptureChannel : IDisposable
         int tick = shared.ReadInt32(24);
         Connected = tick != 0 && (uint)(Environment.TickCount-tick) < 2000;
         if (!Connected) { Targets=[]; catalog=0; Known=Recent=LastBytes=0; LastPacked=false; return null; }
+        Metrics?.Published(shared.ReadInt32(28));
         // Both the catalogue and frame have even sequence numbers when stable.
         int seq = shared.ReadInt32(16);
         Thread.MemoryBarrier();
@@ -229,6 +234,21 @@ sealed class CaptureChannel : IDisposable
             shared.ReadInt32(4024)!=ticket || shared.ReadInt32(4028)!=planBytes ||
             planBytes<=0 || planBytes>w*h*4 || !Targets.Any(t=>t.Id==id && t.Width==w && t.Height==h))) return null;
         int bytes = packed ? planBytes : w*h*4;
+        if (!xp)
+        {
+            if (Metrics!=null) ReadStart=System.Diagnostics.Stopwatch.GetTimestamp();
+            var image=ReadDirect(w,h,fmt);
+            Thread.MemoryBarrier();
+            if (seq!=shared.ReadInt32(28) || id!=Selected)
+            {
+                image.Dispose();
+                return null;
+            }
+            previous=seq;
+            LastBytes=bytes;
+            Metrics?.Accept(ReadStart,bytes);
+            return image;
+        }
         if (buffer.Length < bytes) buffer=new byte[bytes];
         shared.ReadArray(4096,buffer,0,bytes);
         Thread.MemoryBarrier();
@@ -246,6 +266,62 @@ sealed class CaptureChannel : IDisposable
         if (fmt is 27 or 28 or 29)
             for(int i=0;i<bytes;i+=4) (buffer[i],buffer[i+2])=(buffer[i+2],buffer[i]);
         return CopyBitmap(0,w,h);
+    }
+
+    // Direct always publishes tightly packed rows. Copy into the final owned
+    // bitmap while the sequence is under observation. Never give the presenter,
+    // recovery or a browser a reference to the producer's mutable pixels.
+    unsafe Bitmap ReadDirect(int w,int h,int format)
+    {
+        int row=checked(w*4), size=checked(row*h);
+        if (size>shared.Capacity-4096) throw new InvalidDataException("Direct frame exceeds mapping");
+        var image=new Bitmap(w,h,PixelFormat.Format32bppRgb);
+        try
+        {
+            var bits=image.LockBits(new Rectangle(0,0,w,h),ImageLockMode.WriteOnly,image.PixelFormat);
+            try
+            {
+                byte* address=null;
+                var handle=shared.SafeMemoryMappedViewHandle;
+                handle.AcquirePointer(ref address);
+                try
+                {
+                    var src=new ReadOnlySpan<byte>(address+shared.PointerOffset+4096,size);
+                    bool rgba=format is 27 or 28 or 29;
+                    if (bits.Stride==row)
+                        CopyPixels(src,new Span<byte>((void*)bits.Scan0,size),rgba);
+                    else
+                        for (int y=0;y<h;y++)
+                            CopyPixels(src.Slice(y*row,row),new Span<byte>((byte*)bits.Scan0+y*bits.Stride,row),rgba);
+                }
+                finally { handle.ReleasePointer(); }
+            }
+            finally { image.UnlockBits(bits); }
+            return image;
+        }
+        catch { image.Dispose(); throw; }
+    }
+
+    // One pass for RGBA, including typeless and sRGB. PSHUFB works in
+    // 16-byte lanes. Preserve the unused fourth byte and handle odd widths.
+    internal static void CopyPixels(ReadOnlySpan<byte> src,Span<byte> dst,bool rgba)
+    {
+        if (!rgba) { src.CopyTo(dst); return; }
+        var mask=Vector128.Create((byte)2,1,0,3,6,5,4,7,10,9,8,11,14,13,12,15);
+        int i=0;
+        if (Avx2.IsSupported)
+        {
+            var wide=Vector256.Create(mask,mask);
+            for (;i<=src.Length-32;i+=32)
+                Avx2.Shuffle(MemoryMarshal.Read<Vector256<byte>>(src[i..]),wide).CopyTo(dst[i..]);
+        }
+        if (Ssse3.IsSupported)
+            for (;i<=src.Length-16;i+=16)
+                Ssse3.Shuffle(MemoryMarshal.Read<Vector128<byte>>(src[i..]),mask).CopyTo(dst[i..]);
+        for (;i<src.Length;i+=4)
+        {
+            dst[i]=src[i+2]; dst[i+1]=src[i+1]; dst[i+2]=src[i]; dst[i+3]=src[i+3];
+        }
     }
 
     internal Bitmap CopyBitmap(int offset,int w,int h)

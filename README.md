@@ -13,9 +13,13 @@ Put your aircraft’s own cockpit displays on extra monitors, a tablet or a phon
 3. Load a powered aircraft and select a source in OpenGlass. Check the instrument and seat in the full preview. Drag a rectangle around the instrument and move its window to another display.
 4. If one image contains several instruments, use **Duplicate** and give each window its own crop. **Save as** keeps the layout. **Fly** hides the editor. Use **Ctrl+Alt+F9** to return to Edit with the default shortcut.
 
-**Upgrading from 0.3.1 to 0.3.2?** Exit OpenGlass and run the new app from a fresh extraction. Keep the existing MSFS module or X-Plane plugin. No simulator restart is needed. If you moved the app and use optional MSFS startup, update its path later with MSFS closed.
+**Upgrading from 0.3.1 or 0.3.2?** Exit OpenGlass and run the new app from a fresh extraction. Keep the existing MSFS module or X-Plane plugin. No simulator restart is needed. If you moved the app and use optional MSFS startup, update its path later with MSFS closed.
 
-## What’s new in 0.3.2
+## What’s new in 0.3.3
+
+MSFS 2024 desktop panels now copy images more efficiently and refresh as frames arrive. For a higher shared capture limit, exit OpenGlass and run **Start-MSFS-16.cmd**. In a two-panel PMDG 777 test, that setting delivered about **50% more frames per second per panel** than the standard setting on the same build. Simulator FPS was not measured. If you notice stutters, restart with **OpenGlass.exe** for the standard limit.
+
+## Profiles and recovery
 
 - **MSFS feed recovery.** Desktop panels keep their crops during temporary interruptions. If MSFS replaces a texture, OpenGlass checks for the same instrument before switching. A frozen display is marked **PAUSED** and touch is disabled until fresh frames return. If the instrument page has been replaced, select the source manually and check the seat.
 - **Aircraft profiles.** Open a preferred layout automatically for a detected aircraft. Select each source again to verify the seat. A matching image size restores the crop.

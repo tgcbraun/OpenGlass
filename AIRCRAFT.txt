@@ -1,4 +1,4 @@
-OpenGlass 0.3.2   /   Aircraft and input guide
+OpenGlass 0.3.3   /   Aircraft and input guide
 ==============================================
 
 These observations span earlier builds and owner tests. They describe

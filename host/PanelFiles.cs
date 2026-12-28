@@ -23,7 +23,7 @@ sealed class TargetHistory
                 observed.Remove(id);
     }
 
-    public string Snapshot(IPanelCatalog source,PanelFeed[]? feeds=null)
+    public string Snapshot(IPanelCatalog source,PanelFeed[]? feeds=null,IEnumerable<PanelWindow>? windows=null)
     {
         var now = Environment.TickCount64;
         var targets = source.Targets;
@@ -32,8 +32,11 @@ sealed class TargetHistory
         return JsonSerializer.Serialize(new {
             source.Simulator, source.Aircraft, source.Diagnostics, source.Passes, source.Frames, source.ToLissLayers, source.Connected, source.Known, source.Recent, targets,
             xpFps=native?.Rate, readbackBytes=native?.LastBytes, regionCapture=native?.LastPacked,
+            directMetrics=(source as TextureSource)?.Metrics?.Snapshot(),
+            directWindows=windows?.Select((w,index)=>new {window=index+1,id=w.Feed?.Target.Id,w.Flying,
+                paints=w.Metrics?.Snapshot()}).Where(w=>w.paints!=null),
             directFeeds=feeds?.Where(f=>!f.Target.XPlane).Select(f=>new {
-                f.Target.Id, f.Users, f.Missing, f.Omissions, f.Replacements,
+                f.Target.Id, f.Users, f.Missing, f.Omissions, f.Replacements, f.CaptureCounts,
                 pageVerified=f.Identity!=null,
                 frameAgeMs=f.LastFrame==0 ? (long?)null : Math.Max(0,now-f.LastFrame)
             }),

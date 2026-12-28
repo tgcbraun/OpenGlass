@@ -1,4 +1,18 @@
-# Rebuild OpenGlass 0.3.2
+# Rebuild OpenGlass 0.3.3
+
+This release keeps the 0.3.2 native interfaces and the shared MSFS limit of 12. The Direct host copies the complete image into an owned bitmap and swaps RGBA channels during that copy. The sequence must remain stable through the copy. A successful multi-view delivery lets the next request go out before the normal polling delay. One pending UI notification wakes the desktop for new Direct pixels. The timer still handles expiry, disconnects and X-Plane.
+
+With MSFS and OpenGlass closed, run the full suite below first. For an optional desktop benchmark, run the following command in the same directory as Verify.ps1.
+
+~~~powershell
+dotnet run --project tests/PresenterTests.csproj -c Release -- --direct-rate 12 60
+~~~
+
+The final arguments specify aggregate FPS and duration in seconds. Use 12, 16, 12 for a diagnostic comparison. The WARP fixture draws two synthetic 2048-square RGBA sheets and presents on a hidden swap chain. Set `OPENGLASS_FIXTURE_QUEUE_ONLY=1` in the test shell to exercise the slower queue fallback instead. The controller paints the upper half of each in Edit. The JSON reports capture totals before and after the sample, window timings after three seconds of warm-up and CPU time for the test host. Subtract the before counters from the after counters. The cumulative capture timing distributions include warm-up. WARP cadence and CPU use cannot predict simulator FPS or frame pacing.
+
+For a parked desktop comparison, launch the extracted app with `--msfs-metrics --fps 12 --xp-fps 30`. **Save target list** includes Direct counters and per-window timings in milliseconds. Use a fresh launch for each run. Counters span the host session, window statistics start on assignment, and each percentile covers at most the latest 4,096 observations. Rates span first to last event. Read-to-draw begins when the host starts copying pixels and ends after the panel's DrawImage call. A new delivery can contain identical pixels. Redraws of one delivery and paused images do not count as fresh. GPU completion, physical display refresh and simulator frame times need independent measurement. Keep exports private.
+
+Compare two exports over a steady interval using differences in `directMetrics.elapsedSeconds`, `published`, `accepted` and `bytes`. Each window reports `paints.fresh` independently, including duplicate crops. In `directFeeds`, `catalogTransitions` counts reported update increments while continuously bound, before the DLL's copy gates. It excludes jumps across omissions and replacements. `desktopOffers` counts shared images queued to that feed. A pending frame displaced before UI pickup contributes to `overwritten`. The counters are sampled independently and may differ by an in-flight delivery near the boundary. The export is local to the desktop.
 
 The app update retains the 0.3.1 native components. DirectRecovery uses the same local VCockpit interface as touch, with separate marker positions. A matching frame associates a desktop feed with one document and its canvases. Recovery needs the same simulator process, page and in-memory token plus a fresh pixel challenge on a compatible surface. The original source can resume without the SDK. No candidate images are offered to a recovering window before verification. Browser crops can resume on the original ID within a connected session. LAN approvals never migrate.
 
@@ -10,7 +24,7 @@ Build xplane/build.ps1 before publishing. The Windows resource identifies the XP
 
 The cursor path accepts mouse movement over live pixels in an interactive panel. The browser uses the same stream and touch authorization as a tap. Each viewer keeps one pending position and replaces it on faster moves. The host briefly reuses a verified connection for motion on the same viewer and source. A device change, page reload or expiry requires another match. Only a WASM instrument canvas receives these button-free mousemove events. Clicks preempt movement and always require independent proof.
 
-The 0.3.2 host uses the [MSFS 2024 Coherent GT debugger](https://docs.flightsimulator.com/msfs2024/html/6_Programming_APIs/JavaScript/Coherent_GT_Debugger.htm) for experimental instrument input. The Direct producer is unchanged. The local development interface may be unavailable on another installation or change in a future update. The desktop and browser send the same source coordinates. No desktop screenshot, pointer movement, foreground switch or calibration is required.
+The 0.3.3 host uses the [MSFS 2024 Coherent GT debugger](https://docs.flightsimulator.com/msfs2024/html/6_Programming_APIs/JavaScript/Coherent_GT_Debugger.htm) for experimental instrument input. The Direct producer is unchanged. The local development interface may be unavailable on another installation or change in a future update. The desktop and browser send the same source coordinates. No desktop screenshot, pointer movement, foreground switch or calibration is required.
 
 On a tap, `GaugePage` checks that the IPv4 listener on port 19999 belongs to FlightSimulator2024. The host connects on loopback only, filters the page list to the stock VCockpit instrument document and runs the embedded `GaugeAgent.js` with numeric arguments. The browser has no access to the debugger, page IDs, URLs or script selection through OpenGlass. Keep the simulator debugger private. Offline fixtures exercise the matching and input logic without connecting to a running simulator.
 

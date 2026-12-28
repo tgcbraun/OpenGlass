@@ -18,6 +18,7 @@ sealed class PanelWindow : Form
     readonly PanelBroker broker;
     readonly Action<PanelWindow> select;
     public PanelFeed? Feed { get; private set; }
+    internal DirectMetrics.Window? Metrics { get; private set; }
     [System.ComponentModel.DefaultValue(null)]
     internal Placement? Template { get; set; }
     public Rectangle Crop { get; private set; }
@@ -128,6 +129,7 @@ sealed class PanelWindow : Form
         Capture = false;
         if (Feed != null) broker.Release(Feed);
         Feed = target == null ? null : broker.Subscribe(target);
+        Metrics=broker.Metrics!=null && target is { XPlane:false } ? new() : null;
         undo = Crop = Native;
         if (target!=null && Template is { } saved && saved.Fits(Native.Size))
             SetCrop(saved.Crop);
@@ -187,7 +189,9 @@ sealed class PanelWindow : Form
             g.InterpolationMode = InterpolationMode.NearestNeighbor;
             g.PixelOffsetMode = PixelOffsetMode.Half;
             var source=image.Size==Crop.Size ? new Rectangle(Point.Empty,Crop.Size) : Crop;
+            long start=Metrics==null ? 0 : System.Diagnostics.Stopwatch.GetTimestamp();
             g.DrawImage(image, Fit(ClientSize, Crop.Size, Stretch), source, GraphicsUnit.Pixel);
+            if (Metrics!=null && Live) Metrics.Paint(feed.Read,feed.Offered,start);
             if (Held && (Flying || !Capture && handlesUntil == 0))
                 TextRenderer.DrawText(g, feed.Holding ? "PAUSED" : "PAUSED · LAST FRAME", Font,
                     new Point(2,2), Color.FromArgb(249,199,121), Color.Black);

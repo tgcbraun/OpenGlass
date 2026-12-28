@@ -1,6 +1,6 @@
 OpenGlass.Capture.dll | MSFS 2024 instrument capture
 
-OpenGlass 0.3.2 keeps the 0.3.1 capture module. If it already works,
+OpenGlass 0.3.3 keeps the 0.3.1 capture module. If it already works,
 exit OpenGlass and launch the new app. Leave MSFS and version.dll alone.
 
 What does this file do?

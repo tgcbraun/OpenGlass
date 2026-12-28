@@ -19,6 +19,8 @@ sealed class TextureSource : IDisposable, IPanelCatalog
     volatile bool windowError;
     readonly bool offline;
     internal bool LiveDirect => !offline && active==direct;
+    internal DirectMetrics? Metrics => direct.Metrics;
+    internal long DirectReadStart => active==direct ? direct.ReadStart : 0;
     volatile CaptureChannel? active;
     int generation;
     internal volatile int Session;
@@ -101,10 +103,11 @@ sealed class TextureSource : IDisposable, IPanelCatalog
     public string Aircraft => active == xp ? xp.Model : "";
 
     public TextureSource(int fps, bool offlineTest, bool timing = false, bool toliss = false, int ffPort = 18390,
-        int? xpFps = null)
+        int? xpFps = null, bool measureDirect = false)
     {
         offline = offlineTest;
         direct = new(fps,offline,false);
+        if (measureDirect) direct.Metrics=new(fps);
         if (toliss) check = new();
         try { xp = new(xpFps ?? fps,offline,true,toliss ? 2 : timing ? 1 : 0); }
         catch { direct.Dispose(); throw; }

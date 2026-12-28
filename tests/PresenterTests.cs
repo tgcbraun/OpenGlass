@@ -1343,6 +1343,12 @@ static partial class PresenterTests
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
+        if (args is ["--direct-rate",var rate,var seconds])
+        {
+            CheckDirectRate(int.Parse(rate),int.Parse(seconds));
+            return;
+        }
+        CheckDirectPixels();
         CheckDirectGaps();
         if (args is ["--direct-gaps"]) return;
         if (args is ["--lan-only"]) { Task.Run(CheckLan).GetAwaiter().GetResult(); return; }

@@ -1,4 +1,4 @@
-OpenGlass 0.3.2     /     Windows x64     /     Free for flight simulation
+OpenGlass 0.3.3     /     Windows x64     /     Free for flight simulation
 =========================================================================
 
 Extract the entire ZIP into its own folder outside both simulators.
@@ -6,10 +6,14 @@ Keep the files together. OpenGlass.exe includes the .NET runtime.
 Use one host and one active simulator. There is no simulator picker.
 If you are upgrading, save your profile and exit the old host from the tray.
 
-Updating from 0.3.1? Start the extracted 0.3.2 app. Keep your working
+Updating from 0.3.1 or 0.3.2? Start the extracted 0.3.3 app. Keep your working
 MSFS DLL and XP12 plugin. No simulator restart is needed for this patch.
 If you use optional MSFS startup, update its path with MSFS closed later.
 For rollback, exit the app and reopen your previous extracted version.
+
+For faster MSFS panel updates, exit OpenGlass and run Start-MSFS-16.cmd.
+The limit is shared across sources. If you see stutters, exit and restart
+with OpenGlass.exe for the standard setting.
 
 MSFS 2024 first installation
 ----------------------------

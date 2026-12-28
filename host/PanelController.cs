@@ -18,6 +18,7 @@ sealed partial class PanelController : Form
     readonly NotifyIcon tray;
     readonly ContextMenuStrip menu = new();
     readonly System.Windows.Forms.Timer timer = new() { Interval = 16 };
+    int refreshPosted;
     internal readonly ListBox panels = new() { DrawMode = DrawMode.OwnerDrawFixed, IntegralHeight = false, BorderStyle = BorderStyle.None };
     internal readonly ComboBox targets = Picker(), shortcuts = Picker();
     readonly CheckBox all = Check("All surfaces"), stretch = Check("Stretch"), passthrough = Check("Click-through in Fly");
@@ -130,7 +131,27 @@ sealed partial class PanelController : Form
         panels.SelectedIndex = 0;
         savedState = SnapshotLayout();
         Tick();
+        broker.DirectReady=PostDirectRefresh;
         timer.Start();
+    }
+
+    // Coalesce Direct arrivals into one asynchronous UI wakeup. Keep the
+    // timer for expiry, loss, status and X-Plane, even when capture stops.
+    void PostDirectRefresh()
+    {
+        if (Interlocked.Exchange(ref refreshPosted,1)!=0) return;
+        try
+        {
+            BeginInvoke(() =>
+            {
+                Interlocked.Exchange(ref refreshPosted,0);
+                if (!Disposing && !IsDisposed) RefreshPanels();
+            });
+        }
+        catch (InvalidOperationException) // Handle already gone during shutdown.
+        {
+            Interlocked.Exchange(ref refreshPosted,0);
+        }
     }
 
     void RegisterUnlock()
@@ -194,7 +215,7 @@ sealed partial class PanelController : Form
         };
         try
         {
-            string json = history.Snapshot(source,broker.Active);
+            string json = history.Snapshot(source,broker.Active,Windows);
             if (picker.ShowDialog(this) == DialogResult.OK) PanelFiles.Save(picker.FileName, json);
         }
         catch (Exception e) when (ProfileLibrary.FileError(e))
@@ -388,7 +409,7 @@ sealed partial class PanelController : Form
         ReadCrop();
     }
 
-    internal void Tick()
+    void RefreshPanels()
     {
         foreach (var feed in broker.Active)
         {
@@ -412,6 +433,11 @@ sealed partial class PanelController : Form
             }
             if (lost && selected) Inspect();
         }
+    }
+
+    internal void Tick()
+    {
+        RefreshPanels();
         long now = Environment.TickCount64;
         if (now < nextStatus) return;
         nextStatus = now + 200;
@@ -472,6 +498,7 @@ sealed partial class PanelController : Form
     {
         if (disposing && !IsDisposed)
         {
+            broker.DirectReady=null;
             tips.Dispose();
             timer.Dispose();
             if (registered && IsHandleCreated) UnregisterHotKey(Handle, UnlockId);

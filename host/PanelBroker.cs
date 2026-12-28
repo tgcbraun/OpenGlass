@@ -1,10 +1,12 @@
 using System.Drawing;
 
 // One pending frame per source, plus the frame currently painted by the STA.
-// The capture loop never calls a window or waits for paint. Only the STA changes
+// The capture loop never waits for paint. Only the STA changes
 // subscriptions, drains pending frames and owns the displayed bitmaps.
-sealed class PanelBroker
+sealed class PanelBroker(DirectMetrics? metrics=null)
 {
+    internal DirectMetrics? Metrics => metrics;
+    internal volatile Action? DirectReady;
     volatile PanelFeed[] feeds = [];
     readonly object gate=new();
     public PanelFeed[] Active => feeds;
@@ -16,7 +18,7 @@ sealed class PanelBroker
             var feed = feeds.FirstOrDefault(f => f.Matches(target));
             if (feed == null)
             {
-                feed = new PanelFeed(target);
+                feed = new PanelFeed(target,metrics);
                 feeds = [.. feeds, feed];
             }
             feed.Users++;
@@ -47,7 +49,7 @@ sealed class PanelBroker
     }
 }
 
-sealed class PanelFeed(Target target)
+sealed class PanelFeed(Target target,DirectMetrics? metrics=null)
 {
     volatile Target binding=target;
     public Target Target => binding;
@@ -62,7 +64,8 @@ sealed class PanelFeed(Target target)
     public const int TimeoutMs = 2500;
     // Frozen only while in Fly. The editor always gets a complete preview.
     internal volatile Slice[] FlightCrops = [];
-    sealed record Frame(Target Source, Bitmap? Image, long Time, Dictionary<Rectangle,Bitmap>? Crops=null) : IDisposable
+    sealed record Frame(Target Source, Bitmap? Image, long Time, Dictionary<Rectangle,Bitmap>? Crops=null,
+        long Read=0,long Offered=0) : IDisposable
     {
         public void Dispose()
         {
@@ -77,6 +80,9 @@ sealed class PanelFeed(Target target)
     long resumeDeadline;
     public bool Holding { get; private set; }
     int lastUpdates = target.Updates;
+    long transitions, offered;
+    internal object? CaptureCounts => metrics==null || Target.XPlane ? null :
+        new { catalogTransitions=Interlocked.Read(ref transitions), desktopOffers=Interlocked.Read(ref offered) };
     long rateStart = Environment.TickCount64;
     int displayedCount;
     public double Rate { get; private set; }
@@ -110,7 +116,11 @@ sealed class PanelFeed(Target target)
         else if (Missing) Resume(current);
         else
         {
-            if (current.Updates!=lastUpdates) LastChange=Environment.TickCount64;
+            if (current.Updates!=lastUpdates)
+            {
+                if (direct && metrics!=null) Interlocked.Add(ref transitions,(long)current.Updates-lastUpdates);
+                LastChange=Environment.TickCount64;
+            }
             lastUpdates = current.Updates;
             cameraPaused = current.Paused;
         }
@@ -136,7 +146,7 @@ sealed class PanelFeed(Target target)
     }
 
     // Take ownership even if the last subscriber left during readback.
-    public void Offer(Bitmap image, long time)
+    public void Offer(Bitmap image, long time,long read=0)
     {
         if (Missing) { image.Dispose(); return; }
         if (image.Width != Target.Width || image.Height != Target.Height)
@@ -146,7 +156,8 @@ sealed class PanelFeed(Target target)
             return;
         }
         LastFrame=time;
-        Queue(new Frame(Target,image,time));
+        if (read!=0) Interlocked.Increment(ref offered);
+        Queue(new Frame(Target,image,time,Read:read,Offered:read==0 ? 0 : System.Diagnostics.Stopwatch.GetTimestamp()));
     }
 
     internal void OfferCrops(CaptureChannel native,long time)
@@ -164,13 +175,17 @@ sealed class PanelFeed(Target target)
 
     void Queue(Frame frame)
     {
-        Interlocked.Exchange(ref pending,frame)?.Dispose();
+        var old=Interlocked.Exchange(ref pending,frame);
+        if (old is { Read: >0 }) metrics?.Overwrite();
+        old?.Dispose();
         if (Lost) Lose();
     }
 
     Frame? Current => !Lost && !Missing && displayed != null && ReferenceEquals(displayed.Source,Target) &&
         (Holding || Environment.TickCount64 - displayed.Time < TimeoutMs) ? displayed : null;
     public Bitmap? Image => Current?.Image;
+    internal long Read => displayed?.Read ?? 0;
+    internal long Offered => displayed?.Offered ?? 0;
     public Bitmap? ForCrop(Rectangle crop) => Current?.Crops?.GetValueOrDefault(crop) ?? Image;
     // Paint only. The previous instrument never becomes a current image,
     // an input target, a new frame for a viewer or a recovery candidate.

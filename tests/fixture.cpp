@@ -9,8 +9,11 @@ using Microsoft::WRL::ComPtr;
 using u64=uint64_t;
 #include <dxgi1_4.h>
 #include <cstdio>
+#include <cstring>
+#pragma comment(lib,"user32.lib")
 #define CHECK(hr) do { HRESULT result=(hr); if (FAILED(result)) {printf("D3D12 error %08lx at line %d\n",result,__LINE__);return 1;} } while(0)
-int main() {
+int main(int argc, char** argv) {
+    const bool sheets = argc == 3 && !strcmp(argv[1],"--warp") && !strcmp(argv[2],"--sheets");
     DWORD unused{};
     GetFileVersionInfoSizeW(L"version.dll",&unused);
     ComPtr<IDXGIFactory4> factory;
@@ -22,6 +25,24 @@ int main() {
     ComPtr<ID3D12CommandQueue> queue;
     D3D12_COMMAND_QUEUE_DESC q{};
     CHECK(device->CreateCommandQueue(&q,IID_PPV_ARGS(&queue)));
+    // A real swap chain exercises the DLL's Present tick in the sheet test.
+    // Without one the DLL can only publish at its slower queue fallback.
+    ComPtr<IDXGISwapChain1> swap;
+    HWND window=nullptr;
+    if (sheets && !GetEnvironmentVariableW(L"OPENGLASS_FIXTURE_QUEUE_ONLY",nullptr,0)) {
+        window=CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,L"STATIC",L"",WS_POPUP,
+            0,0,320,240,nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
+        if (!window) return 1;
+        DXGI_SWAP_CHAIN_DESC1 desc{};
+        desc.Width=320;
+        desc.Height=240;
+        desc.Format=DXGI_FORMAT_R8G8B8A8_UNORM;
+        desc.SampleDesc.Count=1;
+        desc.BufferUsage=DXGI_USAGE_RENDER_TARGET_OUTPUT;
+        desc.BufferCount=2;
+        desc.SwapEffect=DXGI_SWAP_EFFECT_FLIP_DISCARD;
+        CHECK(factory->CreateSwapChainForHwnd(queue.Get(),window,&desc,nullptr,nullptr,&swap));
+    }
     ComPtr<ID3D12CommandAllocator> alloc;
     ComPtr<ID3D12GraphicsCommandList> list;
     CHECK(device->CreateCommandAllocator(q.Type,IID_PPV_ARGS(&alloc)));
@@ -33,7 +54,9 @@ int main() {
     D3D12_DESCRIPTOR_HEAP_DESC hd{D3D12_DESCRIPTOR_HEAP_TYPE_RTV,2};
     CHECK(device->CreateDescriptorHeap(&hd,IID_PPV_ARGS(&heap)));
     auto rtv = heap->GetCPUDescriptorHandleForHeapStart();
-    constexpr UINT w=806,h=512; // deliberately not aligned to a 256 byte pitch
+    // Keep the unaligned pitch regression case. Optional two-sheet workload
+    // uses the same dimensions and format as the Direct performance trace.
+    const UINT w=sheets ? 2048 : 806, h=sheets ? 2048 : 512;
     D3D12_RESOURCE_DESC d{D3D12_RESOURCE_DIMENSION_TEXTURE2D,0,w,h,1,5,DXGI_FORMAT_R8G8B8A8_UNORM,
         {1,0},D3D12_TEXTURE_LAYOUT_UNKNOWN,D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET};
     D3D12_HEAP_PROPERTIES hp{D3D12_HEAP_TYPE_DEFAULT};
@@ -47,7 +70,7 @@ int main() {
     device->CreateShaderResourceView(target.Get(),nullptr,views->GetCPUDescriptorHandleForHeapStart());
     // Two independent same-size surfaces, like an airliner PFD and ND.
     ComPtr<ID3D12Resource> other;
-    d.Format=DXGI_FORMAT_B8G8R8A8_UNORM;
+    if (!sheets) d.Format=DXGI_FORMAT_B8G8R8A8_UNORM;
     CHECK(device->CreateCommittedResource(&hp,D3D12_HEAP_FLAG_NONE,&d,read,nullptr,IID_PPV_ARGS(&other)));
     auto otherView=views->GetCPUDescriptorHandleForHeapStart();
     otherView.ptr+=device->GetDescriptorHandleIncrementSize(hd.Type);
@@ -56,7 +79,7 @@ int main() {
     device->CreateShaderResourceView(other.Get(),nullptr,otherView);
     device->CreateRenderTargetView(other.Get(),nullptr,otherRtv);
     puts("Panel Relay offline fixture started");
-    for (u64 frame=1;frame<=1800;++frame) {
+    for (u64 frame=1;frame<=(sheets ? 10000u : 1800u);++frame) {
         CHECK(alloc->Reset());
         CHECK(list->Reset(alloc.Get(),nullptr));
         D3D12_RESOURCE_BARRIER b{};
@@ -83,9 +106,11 @@ int main() {
         CHECK(list->Close());
         ID3D12CommandList* cmds[]={list.Get()};
         queue->ExecuteCommandLists(1,cmds);
+        if (swap) CHECK(swap->Present(0,0));
         CHECK(queue->Signal(done.Get(),frame));
         // The lab owns its command allocator and must wait before reusing it.
         CHECK(done->SetEventOnCompletion(frame,nullptr));
-        Sleep(32);
+        Sleep(sheets ? 12 : 32);
     }
+    if (window) DestroyWindow(window);
 }

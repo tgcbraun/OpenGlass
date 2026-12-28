@@ -1,5 +1,11 @@
 # Changelog
 
+## OpenGlass 0.3.3
+
+- Reduce the time spent copying and displaying MSFS 2024 instrument images. Request the next waiting source sooner.
+- Add an optional higher shared capture limit via `Start-MSFS-16.cmd`. In a two-panel PMDG 777 test, each panel received about 50% more frames per second than at the standard setting. Simulator FPS was not measured.
+- Keep the standard launch settings, MSFS capture DLL and X-Plane 12 plugin unchanged.
+
 ## OpenGlass 0.3.2
 
 - Keep desktop crops and duplicate panels assigned through temporary MSFS catalog gaps. Follow a replacement texture only after a fresh match to the original instrument page.

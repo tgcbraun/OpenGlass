@@ -18,6 +18,7 @@ host/PanelAtlas.cs
 host/MfdInput.cs
 host/CockpitTouch.cs
 host/DirectRecovery.cs
+host/DirectMetrics.cs
 host/GaugePage.cs
 host/GaugeAgent.js
 host/LanService.cs
@@ -55,6 +56,7 @@ tests/fixtures/live-catalog.json
 tests/host-smoke.mjs
 tests/pixels.ps1
 tests/PresenterTests.cs
+tests/DirectRate.cs
 tests/SetupTests.cs
 tests/PresenterTests.csproj
 graphics/scripts/build.ps1

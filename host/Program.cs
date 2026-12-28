@@ -22,7 +22,7 @@ async Task RunHost()
 {
 string Arg(string key,string fallback) => Array.IndexOf(args,key) is int n && n>=0 ?
     args.ElementAtOrDefault(n+1) ?? throw new ArgumentException(key) : fallback;
-Console.WriteLine("OpenGlass 0.3.2 (unofficial) · based on Glass Cockpit DLSS Fix by IFreemz");
+Console.WriteLine("OpenGlass 0.3.3 (unofficial) · based on Glass Cockpit DLSS Fix by IFreemz");
 Console.WriteLine("https://github.com/IFreemz/msfs2024-glass-cockpit-dlss-fix");
 bool offlineTest=args.Contains("--offline-test");
 using var instance=new Mutex(true,offlineTest ? @"Local\PanelRelayDirect_Host_WARP" : @"Local\PanelRelayDirect_Host",out var first);
@@ -56,7 +56,8 @@ static string Resource(string name)
 string html=Resource("viewer.html").Replace("{{OpenGlassIcon}}",Resource("OpenGlass.svg"));
 int ffPort=int.Parse(Arg("--ff-port","18390"));
 if (ffPort is <1 or >65535) throw new ArgumentOutOfRangeException("--ff-port");
-using var source=new TextureSource(fps,offlineTest,args.Contains("--xp-timing"),args.Contains("--toliss"),ffPort,xpFps);
+using var source=new TextureSource(fps,offlineTest,args.Contains("--xp-timing"),args.Contains("--toliss"),ffPort,xpFps,
+    args.Contains("--msfs-metrics"));
 var viewers=new System.Collections.Concurrent.ConcurrentDictionary<WebSocket,Viewer>();
 var snapshots=new System.Collections.Concurrent.ConcurrentDictionary<Viewer,byte>();
 void Disconnect(int? id)
@@ -205,7 +206,7 @@ void OpenBrowser()
         System.Windows.Forms.MessageBox.Show("Could not open the default browser. Check your Windows browser settings.", "OpenGlass");
     }
 }
-var panels = new PanelBroker();
+var panels = new PanelBroker(source.Metrics);
 Thread? desktop = headless ? null : PanelController.Start(source, panels, OpenBrowser, stop,
     app.Lifetime.StopApplication, network, args.Contains("--browser"), rememberWindow: !offlineTest);
 var capture = new CapturePump(source, panels,network.Input.Cockpit,offlineTest ? null : new DirectRecovery());
@@ -216,7 +217,7 @@ try
     {
         bool eligible(Viewer v) => v.Ready && (!v.Remote || network.Allows(v.Id)) &&
             (source.Simulator!="MSFS 2024" || source.Targets.Any(t=>t.Id==v.Id));
-        capture.Poll(viewers.Values.Concat(snapshots.Keys).Where(eligible).ToArray());
+        bool rotate=capture.Poll(viewers.Values.Concat(snapshots.Keys).Where(eligible).ToArray());
         if (source.Targets.Any(t=>t.Paused))
             foreach (var viewer in viewers.Values)
                 if (source.Targets.Any(t=>t.Id==viewer.Id && t.Paused)) viewer.Pause();
@@ -225,7 +226,7 @@ try
         }
         connected=source.Connected;
         network.Prune();
-        await Task.Delay(viewers.IsEmpty && snapshots.IsEmpty && panels.Active.Length==0 ? 80:8,stop);
+        if (!rotate) await Task.Delay(viewers.IsEmpty && snapshots.IsEmpty && panels.Active.Length==0 ? 80:8,stop);
     }
 }
 catch(OperationCanceledException) when(stop.IsCancellationRequested) {}
@@ -243,7 +244,7 @@ sealed class CapturePump(TextureSource source, PanelBroker panels,CockpitTouch? 
     long deadline;
     int cursor;
 
-    public void Poll(Viewer[] pending)
+    public bool Poll(Viewer[] pending)
     {
         var local = panels.Active;
         long now = Environment.TickCount64;
@@ -261,11 +262,13 @@ sealed class CapturePump(TextureSource source, PanelBroker panels,CockpitTouch? 
         if (now >= deadline || Paused(source.Selected) || !(source.Selected!=0 && source.Selected==probe || Wanted(source.Selected) ||
             (source.Selected==atlas.Parent && atlas.Views.Any(t=>Wanted(t.Id)))))
         {
-            if (now >= deadline && source.Selected > 0 && deadline > 0) cursor = source.Selected;
+            bool timedOut=now >= deadline && source.Selected > 0 && deadline > 0;
+            if (timedOut) cursor = source.Selected;
             var ids = pending.Select(v => v.Id).Concat(local.Where(f => !f.Lost && !f.Missing).Select(f => f.Target.Id))
                 .Append(probe)
                 .Select(atlas.Request).Where(id=>id>0 && !FlightFactor.IsId(id) && !Paused(id)).Distinct().Order().ToArray();
             source.Selected = ids.FirstOrDefault(id => id > cursor, ids.FirstOrDefault());
+            if (direct && source.Selected!=0) source.Metrics?.Request(timedOut);
             deadline = now + 350;
         }
         int current = source.Selected;
@@ -337,6 +340,11 @@ sealed class CapturePump(TextureSource source, PanelBroker panels,CockpitTouch? 
                 if ((local.Any(f=>!f.Lost && f.Target.Id==target.Id) || pending.Any(v=>v.Id==target.Id))
                     && remote.Take(target.Id) is Bitmap frame)
                     Deliver(frame,target.Id,now,local,pending);
+
+        // After a successful Direct read, request the next ready source before
+        // sleeping. A poll without a new sequence always yields. Rebuild demand
+        // normally, including acknowledgements, LAN revocations and probes.
+        return direct && bitmap!=null && (local.Length+pending.Length>1 || probe!=0);
     }
 
     void Deliver(Bitmap bitmap,int current,long now,PanelFeed[] local,Viewer[] pending)
@@ -363,8 +371,9 @@ sealed class CapturePump(TextureSource source, PanelBroker panels,CockpitTouch? 
             var recipient = local.FirstOrDefault(f => !f.Lost && f.Target.Id == current);
             if (recipient != null)
             {
-                recipient.Offer(bitmap, now);
+                recipient.Offer(bitmap, now,source.DirectReadStart);
                 transferred = true;
+                if (source.Simulator=="MSFS 2024") panels.DirectReady?.Invoke();
             }
         }
         finally { if (!transferred) bitmap.Dispose(); }
