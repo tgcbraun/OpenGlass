@@ -1,0 +1,65 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <Version>0.3.2</Version>
+    <Product>OpenGlass</Product>
+    <AssemblyName>OpenGlass</AssemblyName>
+    <RootNamespace>PanelRelay</RootNamespace>
+    <ApplicationIcon>OpenGlass.ico</ApplicationIcon>
+    <PlatformTarget>x64</PlatformTarget>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained>false</SelfContained>
+    <EnableSingleFileAnalyzer>false</EnableSingleFileAnalyzer>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <DebugType>none</DebugType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="../graphics/build/dxgi.dll" Link="Module/OpenGlass.Capture.dll"
+             Condition="Exists('../graphics/build/dxgi.dll')" CopyToOutputDirectory="Always"
+             CopyToPublishDirectory="Always" ExcludeFromSingleFile="true" />
+    <PackageReference Include="QRCoder" Version="1.7.0" />
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
+    <EmbeddedResource Include="viewer.html" />
+    <EmbeddedResource Include="GaugeAgent.js" />
+    <EmbeddedResource Include="OpenGlass.ico" />
+    <EmbeddedResource Include="OpenGlass.svg" />
+    <InternalsVisibleTo Include="PresenterTests" />
+    <Content Include="../xplane/build/OpenGlass.xpl" Link="X-Plane/OpenGlass/win_x64/OpenGlass.xpl"
+             Condition="Exists('../xplane/build/OpenGlass.xpl')" CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="Always" ExcludeFromSingleFile="true" />
+    <Content Include="../xplane/build/OpenGlass.Windows.dll" Link="OpenGlass.Windows.dll"
+             Condition="Exists('../xplane/build/OpenGlass.Windows.dll')" CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+  <Target Name="OpenGlassPluginHash" BeforeTargets="GetAssemblyAttributes"
+          Condition="Exists('../xplane/build/OpenGlass.xpl')">
+    <GetFileHash Files="../xplane/build/OpenGlass.xpl" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="PluginHash" />
+    </GetFileHash>
+    <ItemGroup>
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>OpenGlassPluginSHA256</_Parameter1>
+        <_Parameter2>$(PluginHash)</_Parameter2>
+      </AssemblyAttribute>
+    </ItemGroup>
+  </Target>
+  <!-- Pin the exact standalone module built with this host. A host built
+       without graphics can still run but cannot install a module. -->
+  <Target Name="OpenGlassModuleHash" BeforeTargets="GetAssemblyAttributes"
+          Condition="Exists('../graphics/build/dxgi.dll')">
+    <GetFileHash Files="../graphics/build/dxgi.dll" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="ModuleHash" />
+    </GetFileHash>
+    <ItemGroup>
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>OpenGlassModuleSHA256</_Parameter1>
+        <_Parameter2>$(ModuleHash)</_Parameter2>
+      </AssemblyAttribute>
+    </ItemGroup>
+  </Target>
+</Project>

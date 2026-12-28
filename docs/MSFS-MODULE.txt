@@ -1,0 +1,81 @@
+OpenGlass.Capture.dll | MSFS 2024 instrument capture
+
+OpenGlass 0.3.2 keeps the 0.3.1 capture module. If it already works,
+exit OpenGlass and launch the new app. Leave MSFS and version.dll alone.
+
+What does this file do?
+OpenGlass uses this module to read the instrument images that MSFS renders
+and send them to the OpenGlass app on this PC. X-Plane uses its own plugin.
+If you only use X-Plane, skip this file.
+
+Why does the installed copy have a different name?
+MSFS looks for version.dll at startup. The OpenGlass module uses that name
+beside FlightSimulator2024.exe so it can load with the simulator. Renaming
+the installed copy to OpenGlass.Capture.dll would prevent it from loading.
+Setup leaves the Windows system copy of version.dll alone.
+
+How do I install it?
+Close MSFS. Open OpenGlass.exe > MSFS setup. Check the folder before
+clicking Install module. Setup immediately copies the file under its
+required name if version.dll is missing. You do not need ReShade or
+a Community package.
+
+How do I update it?
+Close MSFS. Open MSFS setup in the new OpenGlass app and click Recheck.
+If you see Module update available, choose Update module to install the
+copy from this package. This is optional if your current copy works.
+Only a recognized OpenGlass or Panel Relay Direct version.dll can be
+updated. A matching copy shows Up to date. Different builds can have
+the same version number, so setup compares the actual file contents.
+
+The update saves the previous DLL beside it as OpenGlass-*.bak.
+The confirmation shows the exact filename. Keep that backup until you
+have tested capture. If another add-on owns version.dll or setup reports
+a conflict, leave the files in place and check the installation.
+
+How do I undo an update?
+Close MSFS. Confirm that version.dll still matches the package you just
+installed. Move that OpenGlass file to a separate folder and copy the
+backup from the update back into the simulator folder as version.dll.
+Keep the original backup. Recheck using the previous OpenGlass app.
+
+Using the Xbox app or Microsoft Store?
+OpenGlass checks registered locations and Xbox libraries on fixed drives.
+If needed, use Manage > Files > Browse in the Xbox app. Select the local
+FlightSimulator2024.exe in OpenGlass, usually under Content. Leave
+WindowsApps and permissions alone.
+
+Can I start OpenGlass with MSFS?
+Yes. The option starts off. Keep the extracted folder in its permanent
+location. Run MSFS at least once, then close it. Open MSFS setup and
+select Enable startup. If both Steam and Xbox / Store profiles exist,
+choose one. This adds OpenGlass.exe to that profile's EXE.xml. An open
+host ignores the extra launch. After moving OpenGlass, run the new copy
+and select Update startup. Remove startup removes only the managed entry.
+Use it before deleting the desktop app. It leaves the capture DLL alone.
+
+The profile must contain UserCfg.opt. The usual folders are
+  Steam   %APPDATA%\Microsoft Flight Simulator 2024
+  Xbox    %LOCALAPPDATA%\Packages\Microsoft.Limitless_8wekyb3d8bbwe\LocalCache
+Each change to an existing EXE.xml keeps a dated EXE.xml.OpenGlass-*.bak
+beside it. If missing, EXE.xml is created on enable. Existing launch
+entries, comments and global settings are preserved. Setup refuses
+conflicting entries or unsupported documents. For recovery, close MSFS,
+save the current EXE.xml and compare it with the backup before restoring
+so you keep later changes from other add-ons.
+
+How do I check it?
+Choose Recheck. "Installed · SHA-256 matches" means the file matches the
+module for this OpenGlass build. You can also right-click the installed
+file and open Properties > Details to see its description and original name.
+This module is unsigned and runs inside MSFS. It can affect performance or
+stability. A matching file hash does not establish safety. If security
+software flags a file, stop and investigate. Keep protection enabled.
+
+To undo the installation, close MSFS and remove only the version.dll you
+installed for OpenGlass. If unsure, check the file against the original
+package first. See START-HERE.txt in the app folder for more help.
+
+Unofficial modification based on Glass Cockpit DLSS Fix by IFreemz
+https://github.com/IFreemz/msfs2024-glass-cockpit-dlss-fix
+See LICENSE, NOTICE.md and Source in the app folder.

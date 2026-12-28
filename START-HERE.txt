@@ -1,0 +1,393 @@
+OpenGlass 0.3.2
+Cockpit displays for MSFS 2024 and experimental X-Plane 12 on Windows x64
+
+OpenGlass shows the aircraft's own instrument images on other monitors or in
+a browser. The E-Jet MFD and 777 checklist accept taps. Check it parked before using
+your layout. This experimental software is for simulation only.
+
+UPDATING FROM 0.3.1
+
+Save your profile and exit OpenGlass from the tray. Extract the complete
+0.3.2 ZIP to a new folder and run OpenGlass.exe. Keep the 0.3.1 MSFS DLL
+and XP12 plugin. This app update needs no simulator restart. Reopen browser
+viewers from the new app. For rollback, exit and launch the old copy.
+If you use optional MSFS startup, update its path with MSFS closed later.
+
+ONE HOST FOR BOTH SIMULATORS
+
+OpenGlass waits for a simulator. It follows the first active module until
+disconnect. Start only one host. Save your profile and exit older versions
+from the tray first. After a simulator or aircraft change verify the source
+and seat again. Never copy the MSFS DLL into X-Plane.
+
+For MSFS, OpenGlass needs version.dll to capture the cockpit instruments.
+With MSFS closed, open MSFS setup in the dashboard or tray. Check the
+folder before clicking Install module or Update module. Both act immediately.
+See MSFS 2024 FIRST INSTALLATION below for requirements and conflicts.
+
+To start OpenGlass automatically, put this app in its permanent folder,
+then click Enable startup in MSFS setup while the sim is closed. Select
+a profile if prompted. Update startup points to a moved copy. Remove
+startup before deleting the app. Each change backs up any existing
+EXE.xml beside it. See Module/README.txt for details and recovery.
+
+X-PLANE 12 INSTALLATION
+
+Close X-Plane and exit any old OpenGlass host from its tray. Extract
+the complete ZIP outside the simulator. Keep OpenGlass.Windows.dll beside
+OpenGlass.exe. Start the new app and open XP12 setup. Check the detected
+folder or browse to X-Plane.exe. Click Install plugin or Update plugin.
+Recheck verifies the installed copy. Launch X-Plane to load the plugin.
+
+Remove plugin moves the recognized file out of Resources/plugins.
+Updates and removals save the previous file under OpenGlass Backups in
+the X-Plane folder. See X-Plane/GUIDE.md for rollback and manual setup.
+
+HOT START CHALLENGER 650
+
+1. Load a powered CL650 in 3D cockpit view. Check for CL60 in OpenGlass.
+2. Select a panel or use + Add. Choose CL650 · Captain PFD, then add
+   Captain MFD. Check the first officer pair, CDUs, standby and clock
+   against the aircraft before saving a profile. These are view only.
+3. Use the named sources. Each main display is about three megapixels.
+   Close unused views to reduce load. The early 3D panel may be black.
+
+EXTERIOR VIEWS
+
+Start the panels in the powered cockpit. If X-Plane stops drawing an
+instrument outside, PAUSED marks its last real image. Readings are frozen
+and taps are blocked. Existing tablet viewers stay connected. Return to the
+cockpit to resume automatically. Sources still receiving frames continue
+normally. OpenGlass never moves your camera or forces cockpit rendering.
+
+FlyJSim Q4XP
+
+1. With the 0.3.1 plugin installed, start the new
+   desktop app with the Q4XP powered in the 3D cockpit.
+2. Select Q4XP Captain PFD and Captain MFD. Use + Add for Engine display,
+   First officer MFD and First officer PFD. No pop-outs are needed.
+3. Change MFD pages in the cockpit. All five sources are view only.
+   Share a named instrument to send only that display to a tablet.
+
+Rotate MD-11P and MD-11F
+
+1. Follow the plugin upgrade steps above. No simulator pop-outs are needed.
+2. Power the aircraft in cockpit view. Choose MD-11 Captain PFD and ND.
+   Use + Add for EAD, SD, the first officer displays, three MCDUs and EFB.
+   Allow time for startup. No pop-outs are required. All ten are view only.
+3. Change an ND range in the cockpit and check the matching viewer. Share
+   a named display to send only that region. The late panel contains the
+   entire sheet, including the tablet. Reselect after aircraft changes.
+
+X-Crafts E-Jets Family
+
+1. Power the aircraft in the 3D cockpit and launch OpenGlass.exe. Start
+   with E-Jet PFD and MFD. No pop-outs or manual cropping are needed.
+2. Use + Add for EICAS, CDU, EFB, Standby and Clock. Verify each against
+   the cockpit. The clock seconds should advance. These are shared views,
+   with no independent seat selection. Change pages in X-Plane.
+3. Use LAN sharing to share a named instrument with a tablet. Sharing the
+   generic 3D panel instead exposes the whole sheet. Use All surfaces to
+   inspect the original sheet if an instrument appears misaligned.
+
+MFD input is available on the E170, E175, E190, E195 and Lineage 1000
+(E19L). Parked tests covered the E175 and E190 in X-Crafts v2.1.0.
+After switching aircraft, reselect the MFD. Input starts enabled.
+For a tablet, share the new MFD. Include touch starts checked.
+Choose named displays to avoid reading the entire 4K panel.
+
+E-Jet MFD INPUT (OPTIONAL)
+
+1. Select E-Jet MFD and leave MFD input on. Click Map, Plan, Systems or
+   Weather on the floating panel. The dashboard preview is for cropping.
+   Tap the active top tab again to open its options. Wait for the cyan
+   outline and click the desired row. X closes that menu.
+   Drag to move in Edit. In Fly leave Click-through unchecked for input.
+2. In the local browser select the MFD. Touch starts on.
+3. For a tablet follow BROWSER AND LAN below. Share E-Jet MFD with
+   Include touch checked. Everyone with the link can now control
+   the MFD menus and simulated radar. Select the MFD on the tablet.
+   Tap Plan. Look for a teal ring on the tablet and a tap count beside
+   Revoke touch on the PC. Wait for a live frame after reconnecting.
+   Revoke touch on the PC to return everyone to viewing only.
+4. The X-Plane Web API must be available locally on port 8086. Never
+   forward that port. Weather opens the radar menu. In WX or GMAP enable
+   VAR GAIN and tap the left or right half of the number to adjust it.
+   Plan stays waypoint centered. Grey controls are inactive. See
+   X-Plane/GUIDE.md for the full list. EFB and CDU remain view only.
+   Input permissions are not saved in profiles.
+
+FlightFactor 777F, 777-200ER and experimental 777-300ER
+
+Open CHKL on the lower center display. Select 777 Lower center in
+OpenGlass. Click the floating panel or tap the checklist on your tablet.
+CHKL input starts on. Try Normal Menu while parked. Wait for the page
+to update before the next tap. The other displays remain view only.
+Uncheck CHKL input for a view-only desktop panel. Click-through in Fly
+blocks local clicks. The 300ER has not been tested with a live aircraft.
+
+1. Park and power up the aircraft. Leave simulator pop-outs closed.
+2. Pick 777 Captain outboard for the PFD and Captain inboard for the ND.
+   Verify each display against the cockpit. Add panels for the two center
+   displays, first officer and EFB 1 and 2. The 777 has eight named sources.
+3. Use Save as to keep your layout. Reselect sources after loading it.
+   Hosts before RC 4.4 support six placements. Keep older profiles separately.
+4. No 777 entries? Check the aircraft's Remote Devices service. OpenGlass
+   uses local display port 18390 by default. See X-Plane/GUIDE.md.
+   A blank generic 3D panel can be normal for this aircraft.
+
+LevelUp 737 users can continue with 3D panel lit and duplicate crops.
+
+ToLiss A319 and A321ceo/neo (experimental, offline tests only)
+
+1. Use the 0.3.1 plugin with the 0.3.2 host. Load the powered 3D cockpit
+   with pop-outs closed. Wait for the A319, A321 or A21N code to settle.
+2. Select a panel or use + Add. Choose the ToLiss captain PFD and ND.
+   The seven named views use the A320 crops. Verify each seat and edge.
+3. If misaligned, use All surfaces and crop ToLiss panel - late lit locally.
+   See X-Plane/GUIDE.md for the owner checks before sharing.
+
+ToLiss A330-900 v1.3 (experimental)
+
+1. Use the 0.3.1 plugin and 0.3.2 host at normal resolution. Let the
+   3D cockpit finish loading before starting OpenGlass. Leave pop-outs closed.
+2. Select a panel or use + Add. Choose A330-900 Captain PFD, Captain ND,
+   First officer PFD or ND, Upper ECAM or Lower ECAM. All six are view only.
+3. Check each seat before sharing. Repeat after aircraft reloads. See
+   X-Plane/GUIDE.md for the HUD, AviTab and a startup stability issue.
+
+ToLiss A320 and experimental A340-600
+
+1. Use the 0.3.1 plugin and OpenGlass.exe. Leave simulator pop-outs closed.
+   Power the aircraft in 3D cockpit view. No other capture app is required.
+2. Select ToLiss Captain PFD and Captain ND, then add ECAM, first officer
+   and standby displays. Check the captain ND range against the cockpit.
+3. Use the named sources for individual windows. The raw panel contains
+   other instruments and tablet content. Share only the intended source.
+4. Reselect after aircraft reloads or resolution changes. Start-ToLiss.cmd
+   is an optional diagnostic. The A330-900 uses separate devices.
+
+New installation
+
+1. Read X-Plane/GUIDE.md. Extract the entire ZIP outside the simulator.
+   The Windows release includes its runtime. Test parked.
+2. With X-Plane closed, use XP12 setup as described above. Check for
+   Resources/plugins/OpenGlass/win_x64/OpenGlass.xpl. This native plugin
+   can affect performance or crash the sim. Use Remove plugin to undo.
+3. Start X-Plane and OpenGlass.exe. In the powered 3D cockpit try the lit
+   and unlit panel sources and any built-in devices. Duplicate and crop
+   a sheet for several windows. Custom displays may be missing or blank.
+   Save target list before switching aircraft. Skip the MSFS install steps.
+
+UPGRADING FROM DIRECT 0.2, A WINDOWS PREVIEW OR RC1/RC2/RC3?
+
+Save your layout first. A working Direct capture module can stay in place.
+Use the tray menu to exit your old host. Wait a few seconds, then start
+OpenGlass.exe from the new extracted folder. Run only one host at a time.
+You can keep MSFS running for this host-only upgrade. Existing layout files
+can be copied into the library with Profiles > Import.
+
+To update the capture module too, close MSFS completely. In the new app,
+choose MSFS setup, check the folder and click Recheck. Choose Update module
+if available. OpenGlass saves the previous version.dll as OpenGlass-*.bak
+in the same folder and verifies both files. Note the backup filename.
+Up to date means the installed DLL already matches the package.
+For rollback instructions, see Module\README.txt.
+
+MSFS 2024 FIRST INSTALLATION
+
+The module reads the aircraft's instrument images inside MSFS and sends
+them to OpenGlass on this PC. MSFS looks for version.dll at startup, so
+setup installs OpenGlass.Capture.dll under that name in the simulator
+folder. Leave both filenames as they are. Setup never changes Windows
+system files. You do not need ReShade or a Community package.
+
+1. Extract the complete ZIP to an ordinary folder outside MSFS. The
+   Windows app includes the .NET runtime. Keep its files together.
+2. Close MSFS completely. Run OpenGlass.exe and choose MSFS setup in the
+   dashboard or tray. Check the detected folder. To select a different
+   installation, use Browse and select FlightSimulator2024.exe on a local
+   fixed drive. A valid selection is remembered on this PC.
+3. If you see Up to date, skip to step 5. For a different OpenGlass
+   build, follow the optional update instructions above.
+   If another version.dll or Glass Cockpit DLSS Fix is present, stop and
+   check the conflict. Do not combine capture modules or change permissions.
+4. If the file is missing, check the destination and click Install module.
+   Setup copies Module\OpenGlass.Capture.dll as version.dll beside
+   FlightSimulator2024.exe. Check for Installed · SHA-256 matches.
+   This checks file identity only. The unsigned graphics module can
+   cause stutter, hangs or crashes. Keep security settings enabled.
+   See Module\README.txt for details on checking and removing the DLL.
+   Leave dxgi.dll, other mods, Community and aircraft files alone.
+5. Start MSFS normally and load a parked, powered aircraft. Face the displays.
+   Leave OpenGlass running. Resize or maximize the dashboard for
+   a larger preview. In a narrow window the panel list moves above the editor.
+   Scroll if needed. The dashboard remembers its position and size on exit.
+
+Xbox app / Microsoft Store for Windows
+OpenGlass checks registered game locations and Xbox libraries on local
+fixed drives. If needed, use Manage > Files > Browse in the Xbox app.
+Select FlightSimulator2024.exe in the game's Content folder. Leave
+WindowsApps alone. Do not change permissions to force an installation.
+
+AUTOMATIC MSFS TOUCH (EXPERIMENTAL)
+
+On the A380 FMS, move the mouse over the floating instrument without
+holding a button. Leave Auto touch on. For a browser with a mouse,
+use Touch on. The aircraft draws its own yellow cursor. Allow a moment
+for the first match and the next video frame. A finger still uses taps.
+Dragging the window or choosing a crop pauses mouse tracking.
+
+Click the floating display or tap a shared display in the browser.
+Auto touch starts on for candidate gauges. Keep Click-through in Fly off.
+The dashboard preview is for cropping. No calibration is needed.
+
+While parked, try a harmless menu. On the iniBuilds A350 the left and
+right FMS share one screen. On FMS 2 try POSITION then MONITOR.
+Use DATA then STATUS to return to the status page. Wait for the page
+to change before tapping again. This worked on the A350-900P from
+outside the aircraft. Physical tablet testing is still pending.
+
+OpenGlass matches the live image to the instrument on this PC and
+sends the click there. A tiny dark mark may flash near the top left.
+Your mouse stays in place. The cockpit can be covered or out of view
+as long as MSFS keeps the instrument active and sending fresh images.
+
+Gauge link offline means the local simulator interface is unavailable.
+No gauge match means the instrument or control could not be verified.
+Check for a live image and let the page settle. Some displays are
+view only. Keep the simulator developer interface private to this PC.
+
+Auto touch applies to that floating window only. For a shared tablet,
+use Revoke touch separately. Sharing with Include touch gives every
+link holder control of the entire source, even outside a local crop.
+
+YOUR FIRST TWO PANELS
+
+1. Select Panel 1 in Panels. Choose a display in the source list. The
+   viewer opens on assignment. Locate can also reveal an empty slot.
+   Use the arrow buttons to step through candidates. In MSFS, "All surfaces" includes
+   unmatched textures. Some can be blank. A size or number cannot identify
+   a seat. Change one ND range or CDU page and check which picture follows.
+2. Edit the panel name. Drag on the preview to crop the full image, or
+   right-drag on a viewer to refine it. For exact crops, enter the native
+   X, Y, width and height in pixels and choose Apply. Reset shows everything.
+3. Choose Panel 2 and repeat. If one image contains multiple instruments,
+   Duplicate it and crop each copy separately. Remove unused panels.
+4. Drag each viewer to move it. Click to reveal the edges briefly and drag
+   an edge or corner to resize. Or click a display on the map, then type
+   desktop coordinates and choose Place. Negative X and Y are supported.
+   Stretch fills the window. Leave it off to preserve proportions.
+5. Always on top starts checked. New panels appear above normal windows.
+   Uncheck it to turn pinning off for this session, including new panels,
+   duplicates and profiles you load. Use Locate to raise one viewer or
+   Bring all to main to recover the group.
+6. Choose Save as and give your profile a name such as A340 Departure.
+   The app manages storage. Use Save (Ctrl+S) for changes. An amber dot
+   indicates edits. In Save as (Ctrl+Shift+S), type a new name or select
+   another existing profile and confirm replacement. The selected profile
+   becomes the open one. Recover the prior version via Profiles > Previous.
+7. Fly locks the windows and hides the controller once every panel is live.
+   Click-through in Fly passes pointer input to the window underneath.
+   Ctrl+Alt+F9 normally returns to Edit. Choose another key if unavailable.
+   The tray also offers Edit, Unpin and edit, recovery, Stop and Exit.
+
+PROFILES AND BACKUPS
+
+- Open Profiles (Ctrl+O) to search by name, review panel sizes and groups,
+  and Load a profile. Load replaces the current viewers. You can save,
+  discard or cancel if you have unsaved edits.
+- Import copies an earlier OpenGlass layout JSON into the library. Your
+  original stays intact. Export writes the selected saved version to a
+  JSON file for transfer or backup. Save any pending changes first.
+- Each Save keeps one previous version. Select Previous to recover it as a
+  separate profile. Archive hides a profile. Use Show archived and Restore
+  to bring it back. Rename lets you change a name without losing a backup.
+- Your library stays in %LOCALAPPDATA%\OpenGlass\Profiles across upgrades.
+  With the app closed you can back up this whole folder, including archived
+  profiles. Local dashboard preferences are stored separately in Window.json.
+
+NEXT FLIGHT
+
+Open Profiles with a powered aircraft loaded. Select a saved profile and
+check Auto-load for the detected aircraft. Uncheck to disable. The first
+Save as with a detected aircraft and no preference sets this automatically.
+OpenGlass uses the MSFS title or X-Plane model code on this PC only.
+Different liveries may report different titles. Some add-ons share a code.
+The layout opens in Edit on a fresh start. An active layout or unsaved
+changes can block recall. If detection is unavailable, use Load manually.
+
+After loading a profile, select each source again. Group IDs such as G1 identify
+windows that shared an image. Verify the whole image and seat before using
+Restore group. This applies the selected source and saved crops together.
+Matching native dimensions apply the saved crop on source selection.
+Reset shows the full image. Use saved crop restores the rectangle.
+On a different aircraft, check the atlas and use Save as for a new profile.
+Monitor matching uses desktop bounds. Changed bounds recover to the main
+screen. Layouts do not store live target IDs or authorize network sharing.
+
+BROWSER AND LAN
+
+Open browser launches the local viewer. Start-Browser.cmd runs browser-only.
+Double-click the tray icon in browser mode to reopen the page.
+LAN starts off. Keep it off for monitors connected to this PC.
+1. Click LAN off on the dashboard or LAN sharing in the tray.
+2. Select your home Ethernet or Wi-Fi adapter and click Enable LAN.
+3. Choose a source, click Share source and confirm. Repeat as needed.
+   Sharing includes the ENTIRE image, even areas outside your crop.
+   Include touch is checked for candidate MSFS gauges, the 777 checklist
+   and the E-Jet MFD. Everyone with the link can tap shared controls,
+   including FMS entries and checklist resets. Uncheck it for viewing
+   only. Revoke touch stops control and keeps the video running.
+4. Scan the QR code with the tablet camera on the same trusted network.
+   Or use Copy link and open the whole address, including the part after #.
+   The IP and port alone are insufficient. Pick a shared display on the tablet.
+5. Done closes the dialog. Stop sharing revokes one source. Disable LAN
+   disconnects all tablet viewers and expires the link. Scan again next time.
+
+If unreachable, check that the tablet is on the home network, not an
+isolated guest network. Check the adapter and Windows private-network
+firewall permissions for OpenGlass. Only use trusted networks. HTTP is
+unencrypted. Never forward port 8974 or publish the QR code or link.
+Start-LAN.cmd and Share on LAN in the PC browser are still available.
+
+TROUBLESHOOTING AND REMOVAL
+
+- Waiting for module? Open MSFS setup and choose Recheck. If missing,
+  close MSFS, Recheck and install. A matching SHA-256 means the copy matches
+  this build. The separate connection indicator requires MSFS to load it.
+  Start MSFS and load a powered flight. Do not add more DLLs to the game.
+- No picture? Power the screen, return to cockpit view, change a page and
+  check All surfaces. When an MSFS texture disappears or a desktop frame
+  expires after 2.5 seconds, PAUSED marks the last real image. Readings are
+  frozen and touch is disabled until a fresh frame arrives. Disconnecting
+  the module clears the image. Select the instrument again after reconnect.
+  Leave the source selected during short interruptions. Desktop panels
+  retain their crop while waiting. If MSFS replaces a texture, OpenGlass
+  can follow it only after matching the same cockpit page again using
+  a brief 8 by 2 pixel marker. This check sends no control input.
+  When verification is unavailable, choose the source manually, verify
+  the seat and use the saved crop. Recheck after aircraft changes or
+  reconnects. A missing LAN source needs fresh approval.
+  Some aircraft, tablets, external views or graphics configurations may
+  yield no usable image. PMDG tablet coverage is unconfirmed.
+- Save target list within a minute of the problem for a metadata-only
+  diagnostic JSON. Include simulator and aircraft versions, camera, expected
+  screen and steps. Never include a session URL or aircraft files.
+- For X-Plane, right-click the tray icon and choose X-Plane panel rate.
+  The default is 30 fps. Lower it if simulator frame times rise. For a
+  manual 3D panel crop use Fly. Full 4K panels remain near 3 fps.
+- Other capture paths default to 12 fps. Try fewer
+  sources or multiple crops of one atlas. Delivered fps is not simulator fps.
+- Closing the controller hides it. Stop panels releases desktop feeds only.
+  Double-click the tray icon to return. Exit in the dashboard or Exit host
+  in the tray stops OpenGlass. Keep private links out of screenshots.
+- To remove the module, fully close MSFS. Remove ONLY the version.dll you
+  personally installed for OpenGlass. Compare its hash with the original
+  package first if uncertain. Leave any unrelated DLLs alone. Start MSFS
+  again. The extracted app can be removed separately. Keep your profiles and exports.
+
+Unofficial modification based on Glass Cockpit DLSS Fix by IFreemz
+https://github.com/IFreemz/msfs2024-glass-cockpit-dlss-fix
+GPL-3.0-only with the additional terms in NOTICE.md. No warranty. See LICENSE,
+THIRD_PARTY_NOTICES.md and Source for the corresponding source and build steps.

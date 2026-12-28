@@ -1,0 +1,96 @@
+import {spawn} from "node:child_process";
+import {setTimeout as delay} from "node:timers/promises";
+import assert from "node:assert/strict";
+import {access, writeFile} from 'node:fs/promises';
+import {fileURLToPath} from 'node:url';
+process.chdir(fileURLToPath(new URL('../',import.meta.url)));
+await access('graphics/build/standalone-test/fixture_ps.cso');
+const host=spawn('bin/OpenGlass.exe',['--offline-test','--lan','127.0.0.2','--headless','--port','19845'],{windowsHide:true});
+let log='',fixture;
+const sockets=[];
+host.stderr.pipe(process.stderr);
+host.stdout.on('data',d=>log+=d);
+try{
+ for(let i=0;i<60&&!log.includes('/#')&&host.exitCode===null;i++) await delay(100);
+ assert(log.includes('/#'),log);
+ const url=new URL(log.match(/http:\S+/)[0]);
+ const origin=url.origin, auth='?k='+url.hash.slice(1);
+ const tablet=new URL(log.match(/http:\/\/127\.0\.0\.2:\d+\/#\w+/)?.[0]);
+ const remote=tablet.origin, token='?k='+tablet.hash.slice(1);
+ const tabletState=async()=>await (await fetch(remote+'/state'+token)).json();
+ assert.equal((await fetch(remote+'/state'+auth)).status,401);
+ assert.equal((await fetch(origin+'/state'+token)).status,401);
+ const html=await(await fetch(origin)).text();
+ new Function(html.split("<script>")[1].split("</script>")[0]);
+ assert.equal((await fetch(origin+'/state')).status,401);
+ const state=async()=>await (await fetch(origin+'/state'+auth)).json();
+ assert.equal((await state()).connected,false,'Is a simulator already connected?');
+ fixture=spawn('graphics/build/standalone-test/FlightSimulator2024.exe',['--warp'],{windowsHide:true});
+ fixture.stderr.pipe(process.stderr); fixture.stdout.pipe(process.stdout);
+ let data;
+ for(let i=0;i<60 && fixture.exitCode===null;i++){
+   await delay(100);data=await state();
+   if(data.targets.length)break;
+ }
+ console.log('Offline producer exit code',fixture.exitCode,data);
+ assert(data?.targets.length);
+ const target=data.targets.find(t=>t.width===806&&t.height===512 && t.format===28);
+ const second=data.targets.find(t=>t.format===87);
+ assert(second&&second.id!==target.id);
+ assert.equal(target.levels,5);
+ const id=target.id;
+ assert.equal((await tabletState()).local,false);
+ assert.deepEqual((await tabletState()).targets,[]);
+ assert.equal((await fetch(remote+'/share/'+id+'/true'+token,{method:'POST'})).status,403);
+ assert.equal((await fetch(remote+'/frame/'+id+token)).status,403);
+ assert.equal((await fetch(origin+'/frame/99999'+auth)).status,403);
+ assert.equal((await fetch(origin+'/share/'+id+'/true'+auth,{method:'POST'})).status,200);
+ assert((await state()).shared.includes(id));
+ assert.deepEqual((await tabletState()).targets.map(t=>t.id),[id]);
+ assert.equal((await fetch(remote+'/frame/'+second.id+token)).status,403);
+ const viewer=new WebSocket(remote.replace('http','ws')+'/stream'+token+'&id='+id);
+ sockets.push(viewer);
+ let received=false;
+ viewer.onmessage=e=>{if(typeof e.data!=='string')received=true;};
+ for(let i=0;i<60&&!received;i++)await delay(60);
+ assert(received,'Shared image missing on tablet');
+ const image=await fetch(origin+'/frame/'+id+auth+'&format=png');
+ assert.equal(image.status,200);
+ const png=Buffer.from(await image.arrayBuffer());
+ assert.equal(png.readUInt32BE(0),0x89504e47);
+ assert.equal(png.readUInt32BE(16),806);
+ assert.equal(png.readUInt32BE(20),512);
+ await writeFile('graphics/build/standalone-test/readback.png',png);
+ const image2=await fetch(origin+'/frame/'+second.id+auth+'&format=png');
+ assert.equal(image2.status,200);
+ await writeFile('graphics/build/standalone-test/second.png',Buffer.from(await image2.arrayBuffer()));
+ async function run(ms,format,n,selected=id){
+    const sock=new WebSocket(origin.replace('http','ws')+'/stream'+auth+'&id='+selected+'&format='+format);
+    sockets.push(sock);sock.binaryType='arraybuffer';
+    const frames=[];
+    sock.onmessage=async e=>{
+      if(typeof e.data!=='string')frames.push(Buffer.from(e.data));
+      if(ms)await delay(ms);
+      if(sock.readyState===1)sock.send('1');
+    };
+    for(let i=0;i<100&&frames.length<n;i++)await delay(60);
+    assert(frames.length>=n,'no '+format+' stream');
+    assert(frames.some(f=>!f.equals(frames[0])));
+    for(const f of frames)assert.equal(f.readUInt16BE(0),format==='png'?0x8950:0xffd8);
+    if(ms)assert(frames.at(-1).length<frames[0].length);
+    console.log(selected,format,ms,'ms',frames.length,'frames',frames[0].length,'->',frames.at(-1).length);
+ }
+ await Promise.all([run(0,'png',8),run(170,'jpeg',8),run(0,'jpeg',12),run(0,'png',8,second.id)]);
+ assert.equal((await fetch(origin+'/share/'+id+'/false'+auth,{method:'POST'})).status,200);
+ assert.deepEqual((await state()).shared,[]);
+ for(let i=0;i<40&&viewer.readyState!==3;i++)await delay(50);
+ assert.equal(viewer.readyState,3,'Revoked socket still active');
+ assert.deepEqual((await tabletState()).targets,[]);
+ assert.equal((await fetch(remote+'/frame/'+id+token)).status,403);
+ console.log('Tablet key isolation, explicit grants, scoped frames and revocation passed');
+ console.log('Direct capture test passed');
+}finally{
+ for(const s of sockets)s.close();
+ if(fixture&&fixture.exitCode===null)fixture.kill();
+ host.kill();
+}

@@ -1,0 +1,73 @@
+OpenGlass 0.3.2   /   Aircraft and input guide
+==============================================
+
+These observations span earlier builds and owner tests. They describe
+individual displays, not certification of every variant, page or update.
+A working picture does not imply a working touchscreen.
+
+MSFS 2024   /   Owner or live display tests
+--------------------------------------------
+The Direct capture module looks for cockpit textures across aircraft.
+Try any powered aircraft. Choose a Display first, then All surfaces if
+needed. Some images contain multiple instruments. Duplicate and crop.
+An image size or number cannot identify the aircraft, seat or function.
+
+  HondaJet                       Owner tested
+  Fenix A320 family              Owner tested
+  PMDG 737 and 777               Owner tested, individual EFBs can be absent
+  iniBuilds A350                 FMS page tests on -900 and -1000
+  iniBuilds A380                 FMS 2 click and cursor movement tested
+  A340                           Owner screenshot of the display sheet
+
+If MSFS stops drawing, wait for fresh pixels. The desktop can follow
+a new texture when the original cockpit page is still available and
+verified. This applies across aircraft. Check the seat on manual selection.
+
+Auto touch tries to match a live instrument page. Some gauges remain view
+only. A working local simulator instrument interface and fresh images are
+required. Move the mouse over the floating A380 FMS to see the aircraft's
+cursor. In Fly, turn off click-through for interaction. Test a harmless
+menu while parked. No calibration or specific camera angle is required.
+
+X-Plane 12   /   Owner or live display tests
+---------------------------------------------
+The plugin looks for cockpit layers and built-in devices in any aircraft.
+Custom add-ons sometimes need their own capture timing or named crops.
+Try the lit 3D panel first when no named source appears.
+
+  LevelUp 737-800                Lit sheet, manual crops
+  ToLiss A320neo and A320ceo     Named displays
+  ToLiss A340-600                Named displays
+  ToLiss A330-900                Separate devices, normal resolution
+  FlightFactor 777-200ER         Six displays and both EFBs
+  FlightFactor 777F              Lower-center checklist navigation tested
+  X-Crafts E175 and E190         MFD, PFD, EICAS, CDU, EFB, standby, clock
+  Rotate MD-11P and MD-11F       Ten named views
+  FlyJSim Q4XP                   Five main displays
+  Hot Start Challenger 650       Nine views, including three CDUs
+
+Input is limited to selected controls. On the E-Jet MFD try Map, Plan,
+Systems or Weather. Tap the active tab again for its menu. On the 777F,
+open CHKL on the lower center display. Control uses the aircraft's local
+Remote Devices service. Checklists can change the simulated aircraft.
+The 777 EFBs, E-Jet EFB and CDU are view only.
+
+Additional model rules still need real aircraft reports
+  ToLiss A319, A321ceo and A321neo
+  X-Crafts E170, E195 and Lineage 1000
+  FlightFactor 777-300ER, plus checklist input on the 777-200ER
+
+The LevelUp test does not establish Zibo compatibility. Some panels pause
+in outside views. A Paused image is frozen. Return to the 3D cockpit to
+resume. For the A330, start with native pop-outs closed. See the stability
+note and model-specific setup in X-Plane/GUIDE.md.
+
+Help improve coverage
+---------------------
+I don't own every add-on. If your aircraft works or a display is missing,
+please comment on the download page with simulator and aircraft versions,
+display name and seat, cockpit or exterior view, and what you expected.
+For input issues add desktop or browser, the device and the control.
+Use Save target list while the problem is visible. Review diagnostics
+before sharing. Remove private details. Never send session links, QR
+codes, aircraft packages, credentials or paid add-on files.

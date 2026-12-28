@@ -1,0 +1,84 @@
+OpenGlass 0.3.2     /     Windows x64     /     Free for flight simulation
+=========================================================================
+
+Extract the entire ZIP into its own folder outside both simulators.
+Keep the files together. OpenGlass.exe includes the .NET runtime.
+Use one host and one active simulator. There is no simulator picker.
+If you are upgrading, save your profile and exit the old host from the tray.
+
+Updating from 0.3.1? Start the extracted 0.3.2 app. Keep your working
+MSFS DLL and XP12 plugin. No simulator restart is needed for this patch.
+If you use optional MSFS startup, update its path with MSFS closed later.
+For rollback, exit the app and reopen your previous extracted version.
+
+MSFS 2024 first installation
+----------------------------
+1. Close MSFS. Launch OpenGlass.exe and select MSFS setup.
+2. Check the folder containing FlightSimulator2024.exe. For Xbox app or
+   Microsoft Store, use Browse if needed. The game is often under Content.
+3. Choose Install module or, for a recognized earlier build, Update module.
+   Already up to date? Skip this step. Setup copies OpenGlass.Capture.dll
+   as version.dll next to the game executable. An update keeps a .bak file.
+   If a different add-on owns version.dll, stop. See Module/README.txt.
+4. Start MSFS normally. No Community package, ReShade or recurring admin
+   approval is part of the OpenGlass workflow. Keep Windows protections on.
+   Some installations restrict writes. Never force access to WindowsApps.
+
+Optional automatic startup
+--------------------------
+In MSFS setup, choose Enable startup with MSFS closed. Select a profile
+if both Steam and Xbox / Store appear. Use Update startup after moving
+the app. Remove startup keeps the capture DLL. An existing EXE.xml gets
+a backup in the same folder on each change. See Module/README.txt.
+
+X-Plane 12
+----------
+1. Close X-Plane. Run OpenGlass.exe and choose XP12 setup. Check the
+   folder. If needed, browse to the correct X-Plane.exe.
+2. Click Install plugin or Update plugin. Recheck should show Up to date.
+   The plugin belongs at Resources/plugins/OpenGlass/win_x64/OpenGlass.xpl.
+   Leave OpenGlass.exe in the extracted folder. Skip the MSFS DLL.
+3. Start X-Plane. Check Plugin Admin for OpenGlass and power the 3D cockpit.
+   See X-Plane/GUIDE.md for aircraft setup and supported controls.
+4. To uninstall, close X-Plane and choose Remove plugin. Both update and
+   removal save the previous file in OpenGlass Backups under X-Plane.
+
+Your first layout
+-----------------
+1. Park and power up. In Panel 1, choose a source. The floating window
+   opens above normal windows. Choose another source in Panel 2 or remove
+   that slot if you only need one. Use Locate if a panel is out of sight.
+2. Multiple instruments in one image? Duplicate the panel. Drag a box on
+   the dashboard preview for each crop. Drag a window to move it and
+   drag its edges to resize it. Leave Stretch off for correct proportions.
+3. Use Save as to type a new name or pick a profile to replace. Confirm
+   the replacement. Profiles > Previous recovers the prior save. Use
+   Save (Ctrl+S) for updates. Fly hides the editor when all slots are live.
+   Ctrl+Alt+F9 returns to Edit by default. Check the shown shortcut first.
+   Use the tray menu if needed. Exit closes the host. The X hides it.
+4. In Profiles, choose Auto-load for the detected aircraft to open an
+   existing layout next time. The first new profile saved for a detected
+   aircraft becomes its default. You can uncheck or change it in Profiles.
+5. Choose each source and verify the full preview and seat. A matching
+   image size restores the crop automatically. Reset shows the full image.
+6. PAUSED means the last picture is frozen. Touch is disabled. MSFS can
+   replace an instrument texture during a camera change. Leave the panel
+   open while OpenGlass checks for the same instrument and fresh frames.
+
+Want a tablet?
+--------------
+LAN is off by default. On trusted home Wi-Fi, click LAN off, choose the
+adapter, enable LAN and share only the source you want. Scan the current
+QR code. A bare IP or port is insufficient. The link uses unencrypted
+HTTP and shares the entire source, even outside a crop. Anyone with the
+link can operate a shared touch-enabled instrument. Uncheck Include touch
+for viewing only. Disable LAN after use. Never post the link or QR code.
+
+Start with AIRCRAFT.txt for coverage and limitations. START-HERE.txt has
+detailed controls, troubleshooting, reporting and removal instructions.
+Both simulator components are unsigned and can affect stability or speed.
+Test parked. If a security tool warns, stop and investigate.
+
+Unofficial modification based on Glass Cockpit DLSS Fix by IFreemz
+https://github.com/IFreemz/msfs2024-glass-cockpit-dlss-fix
+GPL-3.0-only with the additional terms in NOTICE.md. See Source and LICENSE.

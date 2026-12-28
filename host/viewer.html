@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>OpenGlass · Browser viewer</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--a:#41d6ea;--dim:#a7bad0;--line:#28384d}
+body{margin:0;background:#0b111a;color:#f0f6fc;font:15px "Segoe UI",system-ui,sans-serif}
+main{width:min(1140px,96%);margin:auto;height:100dvh;display:flex;flex-direction:column}
+header,footer,.row{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header{padding:18px 0;border-bottom:1px solid var(--line)}
+h1{font-size:21px;letter-spacing:-.7px;margin:0;font-weight:650}
+header svg{width:42px;height:42px;flex-shrink:0}
+button:focus-visible,select:focus-visible{outline:2px solid var(--a);outline-offset:3px}
+#mode{color:#f9c779;font:600 12px monospace;letter-spacing:1px;border:1px solid #55462b;border-radius:4px;padding:5px 9px}
+#link{margin-left:auto;color:var(--dim);font-size:13px}
+#link:before{content:'';display:inline-block;background:currentColor;border-radius:50%;width:7px;height:7px;margin-right:8px}
+#link.live{color:var(--a)}
+#link.held{color:#f9c779}
+.row{padding:14px 0;gap:8px}
+button,select{background:#182431;border:1px solid #324254;border-radius:7px;font:inherit;color:inherit;padding:8px 14px;cursor:pointer}
+button:hover,select:hover{border-color:var(--a)}
+button:disabled{opacity:.45;cursor:default}
+#expand{margin-left:auto;color:#091716;background:var(--a);font-weight:600}
+#picker{max-width:100%;min-width:220px}
+#title{font-weight:600;margin-right:6px}
+#stage{min-height:0;flex:1;background:#030608;position:relative;display:grid;place-items:center;overflow:hidden;border:1px solid var(--line);border-radius:10px}
+canvas{position:absolute;touch-action:none}
+#wait{z-index:2;max-width:85%;text-align:center;color:#e3edf6;padding:18px;border-radius:8px;background:#101923f5}
+#box{position:absolute;border:2px solid #69ffdf;background:#37fede23;pointer-events:none}
+footer{padding:14px 0;color:var(--dim);font:13px Consolas,monospace}
+#note{margin-left:auto;font:13px "Segoe UI",sans-serif}
+body.clean #stage{position:fixed;inset:0;border:0;border-radius:0;z-index:10;background:black}
+body.clean #expand{position:fixed;top:10px;right:10px;z-index:12;opacity:0}
+body.clean #expand:focus-visible,body.clean #expand:hover{opacity:1}
+body.clean #link{position:fixed;bottom:8px;left:8px;z-index:11;background:#03131ad9;padding:4px 8px;border-radius:4px;font-size:11px;pointer-events:none}
+[hidden]{display:none!important}
+@media(max-width:680px),(max-height:580px){header,footer,.row{padding:7px 0;gap:7px} h1{font-size:17px} #title,#note{display:none} button,select{font-size:13px;padding:6px 9px}#mode{font-size:10px}#link{font-size:12px}footer{font-size:11px}}
+#picker{width:min(410px,100%);min-width:0}#note{font-size:12px}
+a{color:var(--dim)}a:hover{color:var(--a)}
+#wait{max-width:min(90%,560px);line-height:1.55;text-wrap:pretty}
+#wait strong{display:block;color:var(--a);margin:0 0 7px;font-size:18px}
+#about{background:#121c26;color:white;border:1px solid var(--line);border-radius:8px;max-width:min(90%,490px);line-height:1.55}
+#about::backdrop{background:#060809c0}
+#help{background:none;color:var(--dim);border:0;font-size:13px;padding:4px}
+#help:hover{color:white}
+#share.on,#touch.on,#grant.on{color:#65ead4;border-color:#65ead4}
+#feedback{position:absolute;bottom:12%;color:white;background:#10273bf5;border-radius:6px;padding:8px 14px;pointer-events:none}
+body.clean.interactive #expand{opacity:.8;top:auto;bottom:12px}
+body.clean #touch:not(.on){position:fixed;bottom:12px;right:12px;z-index:12}
+#touch:not(.on){color:#f9c779;border-color:#96753e}
+#tapMark{position:absolute;width:24px;height:24px;transform:translate(-50%,-50%);border:2px solid #65ead4;border-radius:50%;box-shadow:0 0 0 1px #000;pointer-events:none}
+#mode{color:var(--dim);border-color:var(--line)}
+body.clean #link.live{display:none}
+@media(max-height:460px){footer{display:none}.row,header{padding:3px 0}}
+</style>
+<main>
+<header>
+{{OpenGlassIcon}}
+<h1>OpenGlass</h1><span id="mode">0.3.2</span><button id="help">About</button><span id="link">Offline</span>
+</header>
+<div class="row"><select id="picker" aria-label="Choose source texture"><option value="0">Waiting for simulator</option></select>
+<button id="next" disabled title="Cycle through detected surfaces">Next</button>
+<select id="format" aria-label="Stream quality"><option value="jpeg">Adaptive JPEG</option><option value="png">Lossless PNG</option></select>
+<button id="share" hidden>Share</button><button id="grant" hidden>Allow tablet touch</button>
+<button id="touch" hidden aria-pressed="false">Enable touch</button>
+<button id="crop" disabled>Crop</button><button id="reset" hidden>Reset crop</button><button id="expand">Full screen ↗</button></div>
+<dialog id="about"><strong>OpenGlass 0.3.2 · unofficial modification</strong>
+<p>Based on <a href="https://github.com/IFreemz/msfs2024-glass-cockpit-dlss-fix" target="_blank" rel="noreferrer">Glass Cockpit DLSS Fix by IFreemz</a>. Modified for instrument capture, MSFS gauge control, E-Jet MFD and 777 checklist input. GPL-3.0-only with the additional terms in NOTICE.md.</p>
+<p>On the 777 lower center display, open CHKL in the cockpit. Taps operate the checklist, including resets and overrides. On the E-Jet MFD, tap the active tab again for options. Weather changes simulated radar settings. Touch is on by default for supported displays. Sharing with touch allows all link holders to control that display.</p>
+<p>“Display” means a texture was recognized on a cockpit draw. Other labels are hints based on dimensions. Verify the image before sharing. Viewers receive the full selected texture, including areas outside their crop.</p>
+<button id="save" hidden>Save target list</button> <button id="close">Close</button></dialog>
+<section id="stage"><canvas></canvas><div id="box" hidden></div><div id="tapMark" hidden></div><div id="wait">Connecting to the host…</div><div id="feedback" role="status" hidden></div></section>
+<footer><span id="rate">— fps</span><span id="data">— Mbps</span><span id="size"></span><span id="clients"></span><span id="note">View only</span></footer>
+</main>
+<script>
+const $=id=>document.getElementById(id), canvas=document.querySelector('canvas'), ctx=canvas.getContext('2d');
+const key=location.hash.slice(1), auth='?k='+encodeURIComponent(key), picker=$('picker');
+let ws, info, last=0, frames=0, bytes=0, since=performance.now(), source='', region, choosing=false, anchor, dims;
+let selected=0, online=false, holdUntil=0, checkedAt=0, original;
+let touch=false, touchDisabled=false, tap, rendered, feedbackTimer, markTimer;
+const checklist=()=>info?.targets.some(t=>t.id===selected && t.flags>>>17===43);
+const msfs=()=>info?.simulator==='MSFS 2024';
+const access=()=>msfs()?'operate the entire shared MSFS instrument, including any flight controls on it, even when hidden':checklist()?'operate the 777 checklist, including resets and overrides':'change E-Jet MFD pages, display options and simulated radar settings';
+const postTouch={method:'POST',headers:{'X-OpenGlass':'touch'}};
+function message(text){
+ const note=$('feedback');note.textContent=text;note.hidden=false;
+ clearTimeout(feedbackTimer);feedbackTimer=setTimeout(()=>note.hidden=true,2100);
+}
+function setTouch(enable){
+ stopMotion();
+ tap=null;touch=enable;
+ $('touch').textContent=touch?'Touch on':'Enable touch';
+ $('tapMark').hidden=true;
+ $('touch').setAttribute('aria-pressed',String(touch));
+ $('touch').className=touch?'on':'';
+ document.body.classList.toggle('interactive',touch);
+}
+$('touch').onclick=()=>{
+ touchDisabled=touch;
+ setTouch(!touch);
+ if(touch)message(msfs()?'Taps go directly to the matching instrument in MSFS.':checklist()?'Open CHKL on the lower center display':'Tap the active tab again for options');
+ status();
+};
+$('grant').onclick=async()=>{
+ const enable=!info.tabletTouch.includes(selected);
+ if(enable&&!confirm('Allow everyone with this LAN link to '+access()+'?'))return;
+ try{
+  const res=await fetch('/tablet-touch/'+selected+'/'+enable+auth,postTouch);
+  if(!res.ok)throw Error();
+  await refresh();
+ }catch{message('Check LAN sharing on the PC')}
+};
+$('help').onclick=()=>$('about').showModal();
+$('close').onclick=()=>$('about').close();
+function controls(){
+ const on=info?.shared.includes(selected);
+ $('share').hidden=!info?.local||!info?.lan||!selected;
+ $('share').disabled=!on && !!info?.targets.some(t=>t.id===selected && t.paused);
+ $('share').textContent=on?'Stop sharing':'Share on LAN';
+ $('share').className=on?'on':'';
+ const allowed=info?.touch.includes(selected);
+ const granted=info?.tabletTouch.includes(selected);
+ $('grant').hidden=!info?.local||(!allowed&&!granted)||!on;
+ $('grant').textContent=granted?'Revoke tablet touch':'Allow tablet touch';
+ $('grant').className=granted?'on':'';
+ $('touch').hidden=!allowed;
+ if(!allowed && touch)setTouch(false);
+}
+function fit(){
+ const stage=$('stage'), scale=Math.min(stage.clientWidth/canvas.width,stage.clientHeight/canvas.height);
+ canvas.style.width=canvas.width*scale+'px';canvas.style.height=canvas.height*scale+'px';
+}
+new ResizeObserver(fit).observe($('stage'));
+function reset(){
+ stopMotion();
+ tap=null;rendered=null;region=null; choosing=false;anchor=null;$('box').hidden=true;$('reset').hidden=true;
+ $('crop').textContent='Crop';canvas.style.cursor='';
+}
+function status(){
+ const now=performance.now(), ready=ws?.readyState===1;
+ const paused=info?.targets.some(t=>t.id===selected && t.paused);
+ // Retain only this viewer's already decoded image, never a new snapshot
+ // or an acknowledgement. Loss of the host or grant ends the hold.
+ if(!online || !ready || !last || !info?.connected)holdUntil=0;
+ else if(paused && (holdUntil || now-last<2200))holdUntil=checkedAt+3000;
+ const held=holdUntil>now;
+ const live=online && ready && !paused && !held && last && now-last<2200;
+ $('link').textContent=held?'Paused · Last cockpit frame':live?'Streaming':!online?'Host offline':info?.connected?'Module connected':'Waiting for simulator';
+ // Never replay gestures across frame gaps. Respect a manual opt-out
+ // through a reconnect or a stream quality change.
+ if(!live){tap=null;stopMotion()}
+ if(touch && (!ready || !online))setTouch(false);
+ if(live && !touch && !touchDisabled && info.touch.includes(selected))setTouch(true);
+ $('touch').disabled=!live||choosing;
+ $('note').textContent=touch?(live?(msfs()?'Cockpit touch enabled':checklist()?'CHKL touch enabled':'MFD touch enabled'):'Touch paused'):info?.connected?'View only · '+info.simulator:'View only';
+ $('link').className=held?'held':live?'live':'';
+ $('wait').hidden=!!live||held;
+ const heading=document.createElement('strong');
+ heading.textContent=!online?'Reconnecting':!info.connected?'Waiting for the simulator':selected?'Waiting for new pixels':info.targets.length?'Choose a panel':'No displays yet';
+ let detail=!online?'Check that OpenGlass is running.':selected?'If the image stays blank, return to cockpit view and try another texture.':info.status;
+ if(online && selected && info.targets.some(t=>t.id===selected && t.paused)){
+   heading.textContent='External view';detail='Return to the 3D cockpit to resume this panel.';
+ }
+ if(online && info.local && !selected && info.targets.some(t=>t.unnamedWindow))
+   detail='Preview each X-Plane window by size. Verify its contents before sharing.';
+ if(online && info.connected && !selected && info.local && info.simulator==="MSFS 2024" && info.targets.length)detail='Start with a Display match. Use 768 × 768 for Fenix or FSLabs, or 2048 × 2048 for PMDG. Size alone is only a hint.';
+ if(online && info.connected && !info.local && !info.targets.length)detail='On the PC, open LAN sharing in OpenGlass, select a source and click Share source.';
+ $('wait').replaceChildren(heading,detail);
+ canvas.hidden=!live&&!held;$('crop').disabled=!live;
+ if(!live && choosing) {choosing=false;anchor=null;$('box').hidden=true;$('crop').textContent='Crop';canvas.style.cursor=''}
+}
+// Keep a local crop through a temporary Direct omission. Never follow
+// another ID, a new simulator session, a rollback or a revoked LAN grant.
+function reconcile(){
+ const target=info.targets.find(t=>t.id===selected);
+ if(!selected)return;
+ if(!original){if(!target)select(0);return}
+ if(!info.local || !info.connected || !msfs() || original.session!==info.session ||
+    target && (target.width!==original.width || target.height!==original.height ||
+      ((target.flags^original.flags)&~65536) || target.updates<original.updates)){
+   select(0);return;
+ }
+ if(target){original.updates=target.updates;return}
+ if(ws){const old=ws;ws=null;old.close()}
+ last=0;setTouch(false);
+}
+async function refresh(){
+ try{
+  const r=await fetch('/state'+auth);
+  if(r.status===401){online=false;select(0);$('wait').textContent='Reopen the viewer from OpenGlass or use the full current LAN link.';return false}
+  if(!r.ok)throw Error();
+  info=await r.json();
+  online=true;checkedAt=performance.now();
+  $('clients').textContent=info.clients+' stream'+(info.clients===1?'':'s');
+  $('save').hidden=!info.local;
+  const targets=info.targets, ids=targets.map(t=>t.id+'-'+t.flags).join(',');
+  $('next').disabled=!targets.length;
+  if(picker.dataset.ids!==ids){
+    picker.replaceChildren(new Option('Capture off · '+targets.length+' targets',0));
+    for(const t of targets) {
+      const size=t.width+' × '+t.height;
+      const title=t.xPlane ? t.hint+'   '+size+'   #'+t.id :
+        (t.display?'Display · ':'')+'#'+t.id+'   '+size+'   '+t.hint;
+      picker.add(new Option(title,t.id));
+    }
+    picker.dataset.ids=ids;
+  }
+  reconcile();
+  const present=selected && targets.some(t=>t.id===selected);
+  if(picker.value!==String(selected))picker.value=present?selected:0;
+  if(present && (!ws||ws.readyState===3))connect();
+  controls();status();return true;
+ }catch{online=false;status();return true}
+}
+$('save').onclick=()=>{
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(info,null,2)],{type:'application/json'}));
+ a.download='panel-relay-targets.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+function select(id){
+ setTouch(false);
+ if(ws){const old=ws;ws=null;old.close()}
+ if(selected!==id){reset();dims=null;touchDisabled=false}
+ selected=id;last=0;$('size').textContent='';
+ original=id && info.local && msfs()?{...info.targets.find(t=>t.id===id),session:info.session}:null;
+ controls();status();if(id)connect();
+}
+picker.onchange=()=>select(Number(picker.value));
+$('next').onclick=()=>{
+ if(picker.options.length<2)return;
+ picker.selectedIndex=picker.selectedIndex%(picker.options.length-1)+1;picker.onchange();
+};
+$('format').onchange=()=>select(selected);
+$('share').onclick=async()=>{
+ const enable=!info.shared.includes(selected);
+ const allow=enable && info.touch.includes(selected) && !touchDisabled;
+ if(enable&&!confirm('Share the entire texture, including areas outside the crop, with all link holders?'+
+   (allow?' They can '+access()+'. Turn touch off before sharing for viewing only.':' View only.')))return;
+ await fetch('/share/'+selected+'/'+enable+auth+(allow?'&touch=true':''),allow?postTouch:{method:'POST'});await refresh();
+};
+function connect(){
+ const tag=crypto.getRandomValues(new Uint32Array(2)).join('-');
+ const sock=ws=new WebSocket('ws://'+location.host+'/stream'+auth+'&id='+selected+'&format='+$('format').value+'&viewer='+tag);
+ sock.viewer=tag;
+ sock.onmessage=async e=>{
+  if(typeof e.data==='string'){sock.send('1');return;}
+  const url=URL.createObjectURL(e.data), img=new Image();
+  try{
+   img.src=url;await img.decode();
+   if(sock!==ws)return;
+   const dim=img.width+' × '+img.height;
+   if(dims!==dim){reset();dims=dim;}
+   const [x,y,w,h]=region||[0,0,img.width,img.height];
+   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;fit();}
+   ctx.drawImage(img,x,y,w,h,0,0,w,h);rendered=[x,y,w,h];$('size').textContent=w+' × '+h;
+   bytes+=e.data.size;frames++;last=performance.now();holdUntil=0;status();
+   if(sock.readyState===1)sock.send('1');
+  }catch{sock.close()}finally{URL.revokeObjectURL(url)}
+ };
+ sock.onclose=()=>{if(sock===ws){last=0;status()}};
+}
+$('crop').onclick=()=>{
+ stopMotion();
+ if(choosing){reset();return;}
+ tap=null;choosing=true;canvas.style.cursor='crosshair';$('crop').textContent='Drag a rectangle · Cancel';
+};
+$('reset').onclick=reset;
+canvas.onpointerdown=e=>{
+ stopMotion();
+ tap=null;
+ if(!e.isPrimary||e.button!==0)return;
+ if(!choosing){
+  if(touch && !$('touch').disabled && rendered && !canvas.hidden){
+   tap={id:e.pointerId,x:e.clientX,y:e.clientY};
+   canvas.setPointerCapture(e.pointerId);
+  }
+  return;
+ }
+ anchor=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId);
+};
+function bounds(e){
+ const r=canvas.getBoundingClientRect(),x=Math.max(r.left,Math.min(e.clientX,r.right)),y=Math.max(r.top,Math.min(e.clientY,r.bottom));
+ return [Math.min(anchor[0],x)-r.left,Math.min(anchor[1],y)-r.top,Math.abs(anchor[0]-x),Math.abs(anchor[1]-y)];
+}
+let motion,latestMove;
+function stopMotion(){
+ latestMove=null;
+ motion?.abort();
+ motion=null;
+}
+function canMove(){
+ return msfs() && touch && !tap && !choosing && !document.hidden && !$('touch').disabled &&
+  rendered && !canvas.hidden && online && ws?.readyState===1 && last && performance.now()-last<2200;
+}
+async function trackMouse(p){
+ latestMove={p,time:performance.now()};
+ if(motion)return;
+ const session=motion=new AbortController(),stream=ws;
+ try{
+  while(motion===session && stream===ws && canMove() && latestMove){
+   const next=latestMove,started=performance.now();latestMove=null;
+   const res=await fetch('/move/'+selected+'/'+next.p.join('/')+auth,
+     {method:'POST',signal:session.signal,headers:{...postTouch.headers,'X-OpenGlass-Viewer':stream.viewer}});
+   if(motion!==session || (!res.ok && res.status!==429))break;
+   if(res.status===429 && started-next.time<500)latestMove??=next;
+   await new Promise(resolve=>setTimeout(resolve,Math.max(1,40-(performance.now()-started))));
+  }
+ }catch{}finally{if(motion===session){motion=null;latestMove=null}}
+}
+canvas.onpointerleave=stopMotion;
+document.onvisibilitychange=stopMotion;
+canvas.onpointermove=e=>{
+ if(e.isPrimary && e.pointerType==='mouse' && e.buttons===0 && canMove()){
+  const p=sourcePoint(canvas.getBoundingClientRect(),rendered,e.clientX,e.clientY);
+  if(p)return trackMouse(p);
+ }
+ stopMotion();
+ if(tap && Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>9)tap=null;
+ if(!anchor)return;
+ const [x,y,w,h]=bounds(e), b=$('box');b.hidden=false;
+ Object.assign(b.style,{left:(canvas.offsetLeft+x)+'px',top:(canvas.offsetTop+y)+'px',width:w+'px',height:h+'px'});
+};
+canvas.onpointercancel=()=>{stopMotion();tap=null;if(anchor)reset()};
+canvas.onlostpointercapture=()=>{tap=null};
+function sourcePoint(r,frame,x,y){
+ const u=(x-r.left)/r.width,v=(y-r.top)/r.height;
+ if(!(u>=0&&u<1&&v>=0&&v<1))return null;
+ return [frame[0]+Math.floor(u*frame[2]),frame[1]+Math.floor(v*frame[3])];
+}
+canvas.onpointerup=async e=>{
+ const down=tap;tap=null;
+ if(down && touch && !$('touch').disabled && !choosing && rendered && !canvas.hidden && online && ws?.readyState===1 &&
+    e.pointerId===down.id && Math.hypot(e.clientX-down.x,e.clientY-down.y)<=9 && last && performance.now()-last<2200){
+  const rect=canvas.getBoundingClientRect();
+  const p=sourcePoint(rect,rendered,down.x,down.y);
+  if(!p)return;
+  const mark=$('tapMark'), stream=ws;
+  mark.style.left=canvas.offsetLeft+down.x-rect.left+'px';
+  mark.style.top=canvas.offsetTop+down.y-rect.top+'px';
+  mark.hidden=false;
+  clearTimeout(markTimer);markTimer=setTimeout(()=>mark.hidden=true,350);
+  try{
+   const res=await fetch('/tap/'+selected+'/'+p.join('/')+auth,
+     {method:'POST',headers:{...postTouch.headers,'X-OpenGlass-Viewer':stream.viewer}});
+   if(stream!==ws || !touch)return;
+   if(res.status===422)message(msfs()?'Tap inside the display':checklist()?'Open CHKL on the lower center display':'No active control here. Check the open menu.');
+   else if(res.status===429)message('Wait a moment between taps');
+   else if(res.status===423)message('Windows blocked input. Run both apps normally on the PC.');
+   else if(res.status===412)message('MSFS instrument connection unavailable.');
+
+   else if(res.status===409)message(msfs()?'No matching live MSFS instrument. Check the source.':'Display changed. Wait for a new frame.');
+   else if(res.status===403){setTouch(false);message('Check the stream and PC permission')}
+   else if(!res.ok)message(msfs()?'Check MSFS on the PC':checklist()?'Check 777 Remote Devices':'Check the E-Jet and X-Plane web API on port 8086');
+  }catch{if(stream===ws && touch)message('Could not reach OpenGlass')}
+  return;
+ }
+ if(!anchor)return;
+ const [x,y,w,h]=bounds(e), scale=canvas.width/canvas.getBoundingClientRect().width;
+ const prev=region||[0,0];reset();
+ if(w>12&&h>12){region=[prev[0]+Math.floor(x*scale),prev[1]+Math.floor(y*scale),Math.floor(w*scale),Math.floor(h*scale)];$('reset').hidden=false}
+};
+async function expand(){
+ const active=document.body.classList.toggle('clean');
+ $('expand').textContent=active?'Exit':'Full screen ↗';
+ try{if(active)await document.documentElement.requestFullscreen();else if(document.fullscreenElement)await document.exitFullscreen()}catch{}
+}
+document.onfullscreenchange=()=>{if(!document.fullscreenElement){document.body.classList.remove('clean');$('expand').textContent='Full screen ↗'}};
+$('expand').onclick=expand;canvas.onclick=()=>{if(!touch && document.body.classList.contains('clean'))expand()};
+document.onkeydown=e=>{if(e.key==='Escape'&&document.body.classList.contains('clean'))expand()};
+setInterval(()=>{if(last && performance.now()-last>=2200 && performance.now()>=holdUntil){last=0;status()}},250);
+refresh().then(ok=>{
+ if(!ok)return;
+ setInterval(()=>{refresh();const now=performance.now(), seconds=(now-since)/1000;
+ $('rate').textContent=(frames/seconds).toFixed(1)+' fps';$('data').textContent=(bytes*8/1e6/seconds).toFixed(2)+' Mbps';
+ frames=bytes=0;since=now;},800);
+});
+</script>
+</html>

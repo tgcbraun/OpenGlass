@@ -1,0 +1,267 @@
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO.MemoryMappedFiles;
+using System.Runtime.InteropServices;
+
+record Target(int Id, int Width, int Height, int Flags, int Updates)
+{
+    public bool Paused { get; init; }
+    public bool SameSurface(Target t) => Id == t.Id && Width == t.Width && Height == t.Height && Flags == t.Flags;
+    internal bool Continues(Target t) => Id==t.Id && Width==t.Width && Height==t.Height &&
+        (Flags & ~65536)==(t.Flags & ~65536) && Updates<=t.Updates;
+    public int Format=>Flags & 255;
+    public int Levels=>(Flags>>8)&255;
+    public bool Display=>(Flags & 65536)!=0;
+    // The X-Plane producer encodes the pass or built-in device above the display bit.
+    static readonly string[] XPlaneLabels = [
+        "3D panel · lit", "3D panel · unlit", "GNS 430 · 1", "GNS 430 · 2",
+        "GNS 530 · 1", "GNS 530 · 2", "CDU 739 · 1", "CDU 739 · 2",
+        "G1000 PFD · 1", "G1000 MFD", "G1000 PFD · 2", "CDU 815 · 1", "CDU 815 · 2",
+        "Primus PFD · 1", "Primus PFD · 2", "Primus MFD · 1", "Primus MFD · 2",
+        "Primus MFD · 3", "Primus RMU · 1", "Primus RMU · 2", "MCDU · 1", "MCDU · 2",
+        "", "", "", "", "MCDU · 3", "Before gauges · lit", "Before gauges · unlit",
+        .. InstrumentWindows.Titles.Select(title => title + " · window"),
+        "Before panel · lit", "Before panel · unlit", "After panel · lit", "After panel · unlit",
+        .. FlightFactor.Labels, .. EJetPanel.Regions.Select(r=>r.Name),
+        .. Q4Panel.Regions.Select(r=>r.Name)
+    ];
+    public bool UnnamedWindow => (Flags >> 17)==64 && InstrumentWindows.IsWindowId(Id);
+    internal bool NamedDevice => FlightFactor.IsId(Id) || PanelAtlas.IsId(Id);
+    public bool XPlane => UnnamedWindow || RotatePanel.IsId(Id) || ToLissPanel.IsId(Id) ||
+        ChallengerPanel.IsId(Id) || (Flags>>17)==ChallengerPanel.Lit ||
+        (Flags >> 17) is RotatePanel.Lit or RotatePanel.Unlit or Q4Panel.Lit or ToLissPanel.Lit or ToLissPanel.Reduced or ToLissPanel.A339Late ||
+        (Flags >> 17) >= 1 && (Flags >> 17) <= XPlaneLabels.Length;
+    public string Hint=>UnnamedWindow ? $"X-Plane window {Id-InstrumentWindows.FirstId+1} · verify" :
+        ChallengerPanel.IsId(Id) && (uint)((Flags>>17)-ChallengerPanel.FirstView)<ChallengerPanel.Regions.Length
+            ? ChallengerPanel.Regions[(Flags>>17)-ChallengerPanel.FirstView].Name :
+        (Flags>>17)==ChallengerPanel.Lit ? "CL650 panel · late lit" :
+        RotatePanel.IsId(Id) && (uint)((Flags>>17)-RotatePanel.FirstView)<RotatePanel.Regions.Length
+            ? RotatePanel.Regions[(Flags>>17)-RotatePanel.FirstView].Name :
+        (Flags>>17)==RotatePanel.Lit ? "Rotate panel · late lit" :
+        (Flags>>17)==RotatePanel.Unlit ? "Rotate panel · late unlit" :
+        (Flags>>17)==Q4Panel.Lit ? "Q4XP panel · late lit" :
+        (Flags>>17)==ToLissPanel.Lit ? "ToLiss panel · late lit" :
+        (Flags>>17)==ToLissPanel.Reduced ? "ToLiss panel · late lit (reduced)" :
+        (Flags>>17)==ToLissPanel.A339Late ? "A330-900 · Auxiliary panel" :
+        ToLissPanel.IsId(Id) && (uint)((Flags>>17)-ToLissPanel.FirstDevice)<ToLissPanel.A339Names.Length
+            ? ToLissPanel.A339Names[(Flags>>17)-ToLissPanel.FirstDevice] :
+        ToLissPanel.IsId(Id) && (uint)((Flags>>17)-ToLissPanel.FirstView)<ToLissPanel.Names.Length
+            ? ToLissPanel.Names[(Flags>>17)-ToLissPanel.FirstView] :
+        (Flags>>17)>=1 && (Flags>>17)<=XPlaneLabels.Length ? XPlaneLabels[(Flags>>17)-1] : (Width,Height) switch {
+        (768,768)=>"Fenix / FSLabs · display size",
+        (2048,2048)=>"PMDG · atlas or tablet size",
+        (512,432)=>"Fenix · MCDU size",
+        (512,1024)=>"FSLabs · MCDU size",
+        (1280,1280)=>"FSLabs · EFB size",
+        (2048,1536)=>"Fenix · EFB size",
+        _=>Levels==5?"Possible gauge":"Other surface"
+    };
+}
+
+interface IPanelCatalog
+{
+    Target[] Targets { get; }
+    bool Connected { get; }
+    int Known { get; }
+    int Recent { get; }
+    string Simulator => Connected ? "MSFS 2024" : "Waiting for simulator";
+    string Detail => "";
+    int Diagnostics => 0;
+    int Passes => 0;
+    int Frames => 0;
+    LayerCheck[]? ToLissLayers => null;
+    string Aircraft => "";
+}
+
+// Only the capture pump owns this metadata and the reusable pixel buffer.
+readonly record struct Slice(int Id,Rectangle Bounds);
+
+sealed class CaptureChannel : IDisposable
+{
+    readonly MemoryMappedFile map;
+    readonly MemoryMappedViewAccessor shared;
+    int previous, requested;
+    int ticket, planId, planBytes;
+    Slice[] plan = [];
+    internal Slice[] Packed { get; private set; } = [];
+    public volatile int LastBytes;
+    public volatile bool LastPacked;
+    internal volatile int Rate;
+    int appliedRate;
+    byte[] buffer = [];
+    public volatile Target[] Targets = [];
+    public volatile int Selected;
+    public volatile bool Connected;
+    public volatile int Known, Recent;
+    readonly bool xp;
+    public volatile int Generation, Diagnostics, Passes, Frames, ProbeState;
+    public string Model = "";
+    int catalog;
+    public CaptureChannel(int fps, bool offlineTest, bool xplane, int timing = 0)
+    {
+        xp = xplane;
+        Rate=appliedRate=fps;
+        // A plugin can briefly retain the previous mapping across a host restart.
+        map = xp ? MemoryMappedFile.CreateOrOpen(offlineTest ? @"Local\OpenGlass_XP_v1_TEST" : @"Local\OpenGlass_XP_v1",4096+4096*4096*4) :
+            MemoryMappedFile.CreateNew(offlineTest ? @"Local\PanelRelayDirect_v2_WARP" : @"Local\PanelRelayDirect_v2",4096+4096*2048*4);
+        shared = map.CreateViewAccessor();
+        shared.Write(0,0);
+        shared.Write(4,1000/fps);
+        shared.Write(8,Environment.TickCount);
+        // Reserved padding in v1. RC 4.1 ignores the optional probe.
+        if (xp)
+        {
+            shared.Write(3924,timing);
+            ticket=shared.ReadInt32(3932)&~1;
+            WritePlan(0,[]);
+        }
+        shared.Write(12,1);
+    }
+
+    // The existing 4 KiB header has room for ten rectangles. A seqlock
+    // protects updates independently of catalog and frame publication.
+    void WritePlan(int id,Slice[] slices)
+    {
+        shared.Write(3932,ticket+1);
+        Thread.MemoryBarrier();
+        shared.Write(3936,id);
+        shared.Write(3940,slices.Length);
+        int pos=3944;
+        planBytes=0;
+        foreach (var slice in slices)
+        {
+            var r=slice.Bounds;
+            shared.Write(pos,(ushort)r.X);
+            shared.Write(pos+2,(ushort)r.Y);
+            shared.Write(pos+4,(ushort)r.Width);
+            shared.Write(pos+6,(ushort)r.Height);
+            pos+=8;
+            planBytes+=r.Width*r.Height*4;
+        }
+        plan=slices;
+        planId=id;
+        ticket=unchecked(ticket+2);
+        if (ticket==0) ticket=2;
+        Thread.MemoryBarrier();
+        shared.Write(3932,ticket);
+    }
+
+    public Bitmap? Poll(bool wanted, ToLissCheck? scan = null, Slice[]? slices = null)
+    {
+        Packed=[];
+        int id = wanted ? Selected : 0;
+        if (xp)
+        {
+            int rate=Rate;
+            if (rate!=appliedRate)
+            {
+                shared.Write(4,1000/rate);
+                appliedRate=rate;
+            }
+            slices ??= [];
+            int owner=slices.Length>0 ? id : 0;
+            if (planId!=owner || !plan.AsSpan().SequenceEqual(slices))
+                WritePlan(owner,slices);
+        }
+        if (id != requested)
+        {
+            // A completed copy may still occupy the slot from a prior selection.
+            int existing = shared.ReadInt32(28);
+            previous = existing + (existing & 1);
+            requested = id;
+        }
+        shared.Write(8,Environment.TickCount);
+        shared.Write(0,id);
+        int tick = shared.ReadInt32(24);
+        Connected = tick != 0 && (uint)(Environment.TickCount-tick) < 2000;
+        if (!Connected) { Targets=[]; catalog=0; Known=Recent=LastBytes=0; LastPacked=false; return null; }
+        // Both the catalogue and frame have even sequence numbers when stable.
+        int seq = shared.ReadInt32(16);
+        Thread.MemoryBarrier();
+        if ((seq&1)==0 && catalog!=seq)
+        {
+            int count = Math.Clamp(shared.ReadInt32(20),0,192);
+            int paused=xp ? shared.ReadInt32(4032) : 0;
+            var items = new Target[count];
+            for (int i=0, p=48;i<count;i++,p+=20)
+            {
+                int flags=shared.ReadInt32(p+12);
+                int mask=(flags>>17) switch {
+                    1=>1, 2=>2, RotatePanel.Lit or Q4Panel.Lit or ToLissPanel.Lit or ToLissPanel.Reduced or ToLissPanel.A339Late or ChallengerPanel.Lit=>4,
+                    >=ToLissPanel.DeviceGroup and <=ToLissPanel.LastDevice=>16,
+                    RotatePanel.Unlit=>8, _=>0
+                };
+                items[i] = new(shared.ReadInt32(p),shared.ReadInt32(p+4),shared.ReadInt32(p+8),
+                    flags,shared.ReadInt32(p+16)) { Paused=(paused & mask)!=0 };
+            }
+            int known=shared.ReadInt32(3888),recent=shared.ReadInt32(3892);
+            int generation=xp ? shared.ReadInt32(3896) : 0;
+            int diagnostics=xp ? shared.ReadInt32(3904) : 0;
+            int passes=xp ? shared.ReadInt32(3916) : 0;
+            int frames=xp ? shared.ReadInt32(3920) : 0;
+            int probeState=xp ? shared.ReadInt32(3928) : 0;
+            string model="";
+            if (xp)
+            {
+                for (int i=0;i<7 && shared.ReadByte(3908+i) is >0 and var c;i++)
+                    if (char.IsAsciiLetterOrDigit((char)c)) model+=(char)c;
+            }
+            Thread.MemoryBarrier();
+            if (seq==shared.ReadInt32(16))
+            {
+                Targets=items; Known=known; Recent=recent; catalog=seq;
+                Passes=passes; Frames=frames; ProbeState=probeState;
+                if (Generation!=generation) { LastBytes=0; LastPacked=false; }
+                Generation=generation; Diagnostics=diagnostics; Model=model;
+            }
+        }
+        if (!wanted || id==0 || (xp && !Targets.Any(t=>t.Id==id))) return null;
+        seq = shared.ReadInt32(28);
+        Thread.MemoryBarrier();
+        if ((seq&1)!=0 || seq==previous) return null;
+        int frameId=shared.ReadInt32(32);
+        bool packed=xp && frameId==-id;
+        if (!packed && frameId!=id) return null;
+        int w=shared.ReadInt32(36), h=shared.ReadInt32(40), fmt=shared.ReadInt32(44);
+        if (!xp && !Targets.Any(t=>t.Id==id && t.Format==fmt)) return null;
+        if (w is <64 or >8192 || h is <64 or >8192 || w*h>4096*(xp ? 4096 : 2048)) return null;
+        if (packed && (scan!=null || planId!=id || plan.Length==0 || fmt!=87 ||
+            shared.ReadInt32(4024)!=ticket || shared.ReadInt32(4028)!=planBytes ||
+            planBytes<=0 || planBytes>w*h*4 || !Targets.Any(t=>t.Id==id && t.Width==w && t.Height==h))) return null;
+        int bytes = packed ? planBytes : w*h*4;
+        if (buffer.Length < bytes) buffer=new byte[bytes];
+        shared.ReadArray(4096,buffer,0,bytes);
+        Thread.MemoryBarrier();
+        if (seq!=shared.ReadInt32(28) || id!=Selected ||
+            (xp && (Generation!=shared.ReadInt32(3896) || shared.ReadInt32(24)==0))) return null;
+        previous=seq;
+        LastBytes=bytes;
+        LastPacked=packed;
+        if (packed) { Packed=plan; return null; }
+        if (scan != null)
+        {
+            if (w==4096 && h==4096 && fmt==87 && ProbeState==2) scan.Observe(id,buffer);
+            return null;
+        }
+        if (fmt is 27 or 28 or 29)
+            for(int i=0;i<bytes;i+=4) (buffer[i],buffer[i+2])=(buffer[i+2],buffer[i]);
+        return CopyBitmap(0,w,h);
+    }
+
+    internal Bitmap CopyBitmap(int offset,int w,int h)
+    {
+        var bmp = new Bitmap(w,h,PixelFormat.Format32bppRgb);
+        var bits=bmp.LockBits(new Rectangle(0,0,w,h),ImageLockMode.WriteOnly,bmp.PixelFormat);
+        try { Marshal.Copy(buffer,offset,bits.Scan0,w*h*4); }
+        finally { bmp.UnlockBits(bits); }
+        return bmp;
+    }
+    public void Dispose()
+    {
+        shared.Write(0,0);
+        if (xp) WritePlan(0,[]);
+        shared.Write(12,0);
+        shared.Dispose();
+        map.Dispose();
+    }
+}
