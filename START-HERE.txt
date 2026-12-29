@@ -1,14 +1,22 @@
-OpenGlass 0.3.4-multi
+OpenGlass 0.3.5-dev
 Cockpit displays for MSFS 2024 and experimental X-Plane 12 on Windows x64
 
 OpenGlass shows the aircraft's own instrument images on other monitors or in
 a browser. The E-Jet MFD and 777 checklist accept taps. Check it parked before using
 your layout. This experimental software is for simulation only.
 
+UPDATING FROM 0.3.4
+
+Save your profile and exit the old host from the tray. Extract the whole
+ZIP separately and run OpenGlass.exe. Keep both simulator components.
+Roll back by exiting the new host and reopening the previous app. If you
+use automatic startup, update its path with MSFS closed after switching.
+Reduced desktop windows filter fine details. Use 1:1 for native pixels.
+
 UPDATING FROM 0.3.1 THROUGH 0.3.3
 
 Save your profile and exit OpenGlass from the tray. Extract the complete
-0.3.4-multi ZIP to a new folder and run OpenGlass.exe. With MSFS fully
+0.3.5-dev ZIP to a new folder and run OpenGlass.exe. With MSFS fully
 closed, use MSFS setup > Update module for independent capture. Recheck
 for an exact match before starting MSFS. Keep the 0.3.1 XP12 plugin.
 For rollback, close MSFS, exit OpenGlass, then use the previous app's
@@ -160,7 +168,7 @@ LevelUp 737 users can continue with 3D panel lit and duplicate crops.
 
 ToLiss A319 and A321ceo/neo (experimental, offline tests only)
 
-1. Use the 0.3.1 plugin with the 0.3.4-multi host. Load the powered 3D cockpit
+1. Use the 0.3.1 plugin with the 0.3.5-dev host. Load the powered 3D cockpit
    with pop-outs closed. Wait for the A319, A321 or A21N code to settle.
 2. Select a panel or use + Add. Choose the ToLiss captain PFD and ND.
    The seven named views use the A320 crops. Verify each seat and edge.
@@ -169,7 +177,7 @@ ToLiss A319 and A321ceo/neo (experimental, offline tests only)
 
 ToLiss A330-900 v1.3 (experimental)
 
-1. Use the 0.3.1 plugin and 0.3.4-multi host at normal resolution. Let the
+1. Use the 0.3.1 plugin and 0.3.5-dev host at normal resolution. Let the
    3D cockpit finish loading before starting OpenGlass. Leave pop-outs closed.
 2. Select a panel or use + Add. Choose A330-900 Captain PFD, Captain ND,
    First officer PFD or ND, Upper ECAM or Lower ECAM. All six are view only.
@@ -385,8 +393,9 @@ TROUBLESHOOTING AND REMOVAL
   Start MSFS and load a powered flight. Do not add more DLLs to the game.
 - No picture? Power the screen, return to cockpit view, change a page and
   check All surfaces. When an MSFS texture disappears or a desktop frame
-  expires after 2.5 seconds, PAUSED marks the last real image. Readings are
-  frozen and touch is disabled until a fresh frame arrives. Disconnecting
+  expires after 2.5 seconds, the dashboard reports the frozen image and
+  touch stops. A panel shows PAUSED once the last fresh frame is more than
+  three seconds old. It clears on fresh delivery. Disconnecting
   the module clears the image. Select the instrument again after reconnect.
   Leave the source selected during short interruptions. Desktop panels
   retain their crop while waiting. If MSFS replaces a texture, OpenGlass

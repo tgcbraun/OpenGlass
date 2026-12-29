@@ -1,6 +1,8 @@
-# Rebuild OpenGlass 0.3.4-multi
+# Rebuild OpenGlass 0.3.5-dev
 
-This private test adds four independent readbacks to Direct. Both sides negotiate the extension in reserved header space. The original full-size channel remains available to older peers, large sheets, browser-only sources and recovery probes. At 16 FPS and above, two to four desktop feeds of at most 1,048,576 pixels each use separate transfer buffers, fences and sequence numbers. Each has a 64 MiB/s nominal limit and one pending copy. Lower load returns to a shared 12 FPS. Insane (30) remains session-only.
+This host update keeps the 0.3.4 Direct module and 0.3.1 X-Plane plugin. At 16 FPS and above, two to four desktop feeds of at most 1,048,576 pixels each use separate transfer buffers, fences and sequence numbers. Each has a 64 MiB/s nominal limit and one pending copy. Older peers, large sheets, browser-only sources and recovery probes use the original shared channel. Lower load returns to a shared 12 FPS. Insane (30) remains session-only.
+
+PresenterTests accepts `--scaling` for synthetic crop comparisons at four scales and `--paint-rate` for four 768-square synthetic deliveries painted into 384-square windows at a requested 16 Hz. The former writes sample PNGs in the working directory. The latter includes fixture generation in CPU time. Neither measures capture or simulator performance. Use `--xp-crops` with the X-Plane test fixture to check packed regions and camera pauses separately.
 
 The MSFS target defaults to 16. **Settings** offers 12, 16 and experimental 24. X-Plane defaults remain 30 for the plugin and 12 for windows and FlightFactor. Apply writes the two panel limits to `%LOCALAPPDATA%\OpenGlass\Capture.json`. Both capture channels pick up changes on their next poll. The offline test host ignores this file. Explicit `--fps` still applies across capture paths at launch unless overridden for the plugin by `--xp-fps`. A launch override alone never writes preferences.
 
@@ -22,7 +24,7 @@ Compare two exports over a steady interval using differences in `directMetrics.e
 
 The app retains the 0.3.1 X-Plane binaries. DirectRecovery uses the same local VCockpit interface as touch, with separate marker positions. A matching frame associates a desktop feed with one document and its canvases. Recovery needs the same simulator process, page and in-memory token plus a fresh pixel challenge on a compatible surface. The original source can resume without the SDK. No candidate images are offered to a recovering window before verification. Browser crops can resume on the original ID within a connected session. LAN approvals never migrate.
 
-New or advancing textures get checked first. A mismatch advances the search within the same challenge. A missing texture or an expired desktop frame can keep only the previously displayed bitmap, marked PAUSED. It stays outside the live frame, input and export paths. A disconnect releases it.
+New or advancing textures get checked first. A mismatch advances the search within the same challenge. A missing texture or an expired desktop frame can keep only the previously displayed bitmap. The dashboard marks it stale immediately. The desktop panel shows PAUSED once that delivery is over three seconds old. It stays outside the live frame, input and export paths. A disconnect releases it.
 
 For isolated checks while MSFS stays open, use `dotnet run --project tests/PresenterTests.csproj -c Release -- --direct-gaps`, `--windows-only` or `--lan-only`. After publishing, `node tests/xplane.mjs --xp-only` skips the WARP handover. The full suite still requires MSFS closed.
 
@@ -30,7 +32,7 @@ Build xplane/build.ps1 before publishing. The Windows resource identifies the XP
 
 The cursor path accepts mouse movement over live pixels in an interactive panel. The browser uses the same stream and touch authorization as a tap. Each viewer keeps one pending position and replaces it on faster moves. The host briefly reuses a verified connection for motion on the same viewer and source. A device change, page reload or expiry requires another match. Only a WASM instrument canvas receives these button-free mousemove events. Clicks preempt movement and always require independent proof.
 
-The 0.3.4-multi host uses the [MSFS 2024 Coherent GT debugger](https://docs.flightsimulator.com/msfs2024/html/6_Programming_APIs/JavaScript/Coherent_GT_Debugger.htm) for experimental instrument input. The Direct producer also supports the original v2 mapping. The local development interface may be unavailable on another installation or change in a future update. The desktop and browser send the same source coordinates. No desktop screenshot, pointer movement, foreground switch or calibration is required.
+The 0.3.5-dev host uses the [MSFS 2024 Coherent GT debugger](https://docs.flightsimulator.com/msfs2024/html/6_Programming_APIs/JavaScript/Coherent_GT_Debugger.htm) for experimental instrument input. The Direct producer also supports the original v2 mapping. The local development interface may be unavailable on another installation or change in a future update. The desktop and browser send the same source coordinates. No desktop screenshot, pointer movement, foreground switch or calibration is required.
 
 On a tap, `GaugePage` checks that the IPv4 listener on port 19999 belongs to FlightSimulator2024. The host connects on loopback only, filters the page list to the stock VCockpit instrument document and runs the embedded `GaugeAgent.js` with numeric arguments. The browser has no access to the debugger, page IDs, URLs or script selection through OpenGlass. Keep the simulator debugger private. Offline fixtures exercise the matching and input logic without connecting to a running simulator.
 

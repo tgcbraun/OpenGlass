@@ -15,12 +15,13 @@ sealed partial class PanelController
 
     internal static Form BuildMsfsSetup(IPanelCatalog source, MsfsSetup setup, Func<string?> discover,
         MsfsStartup? startup=null,MsfsStartup.Profile[]? profiles=null,Action<string>? rememberFolder=null,
-        Func<string>? clipboardText=null)
+        Func<string>? clipboardText=null,Func<string?>? selectFolder=null)
     {
         startup??=new MsfsStartup();
         profiles??=MsfsStartup.Discover();
         rememberFolder??=MsfsSetup.Remember;
-        var dialog=new Dialog("OpenGlass · MSFS setup",636,548);
+        const int compactHeight=524, helpHeight=122;
+        var dialog=new Dialog("OpenGlass · MSFS setup",636,compactHeight);
         dialog.Note("Microsoft Flight Simulator 2024",22,13,365,28,true);
         var connection=dialog.Note("",388,13,226,28);
         connection.TextAlign=ContentAlignment.MiddleRight;
@@ -32,9 +33,17 @@ sealed partial class PanelController
         var heading=dialog.Note("",16,9,560,26,true);
         var detail=dialog.Note("",16,37,560,60);
         card.Controls.AddRange([heading,detail]);
-        dialog.Note(@"This DLL is required for instrument capture in MSFS 2024. Only recognized OpenGlass modules can be updated. See Module\README.txt for details.",22,247,423,65);
-        var install=dialog.ActionAt("Install module",458,249,156,null,true);
-        var startupCard=dialog.Put(new Panel { BackColor=Surface },22,323,592,146);
+        dialog.Note("MSFS needs this module to capture instruments.",22,250,423,34);
+        var install=dialog.ActionAt("Install module",458,250,156,null,true);
+        var manual=dialog.Note("Manual module installation · Xbox app and Microsoft Store versions",22,295,592,24,true);
+        manual.ForeColor=Amber;
+        var tip=dialog.Note("1. Close MSFS and OpenGlass.\n"+
+            "2. Open the Module folder where you extracted OpenGlass.\n"+
+            $"3. Copy {MsfsSetup.BundledFile} to the folder containing {MsfsSetup.Simulator}.\n"+
+            $"4. Rename the copied DLL to {MsfsSetup.InstalledFile}. Do not overwrite an existing file.",22,319,592,88);
+        tip.ForeColor=Amber;
+        manual.Visible=tip.Visible=false;
+        var startupCard=dialog.Put(new Panel { BackColor=Surface },22,299,592,146);
         var launchLabel=dialog.Note("Start OpenGlass with MSFS",16,8,368,27,true);
         var info=dialog.Note("",16,39,560,52);
         var picker=dialog.Put(Picker(),16,102,178,30);
@@ -44,9 +53,25 @@ sealed partial class PanelController
         var enable=dialog.ActionAt("Enable startup",256,98,154);
         var disable=dialog.ActionAt("Remove startup",420,98,156);
         startupCard.Controls.AddRange([launchLabel,info,picker,enable,disable]);
-        var recheck=dialog.ActionAt("Recheck",22,491,108);
-        var done=dialog.ActionAt("Done",510,491,104,dialog.Close);
+        var recheck=dialog.ActionAt("Recheck",22,467,108);
+        var done=dialog.ActionAt("Done",510,467,104,dialog.Close);
         dialog.CancelButton=done;
+        void ShowManualSteps(bool show)
+        {
+            if (manual.Visible==show) return;
+            dialog.SuspendLayout();
+            try {
+                dialog.AutoScrollPosition=Point.Empty;
+                int extra=show ? helpHeight : 0;
+                startupCard.Top=dialog.LogicalToDeviceUnits(299+extra);
+                recheck.Top=done.Top=dialog.LogicalToDeviceUnits(467+extra);
+                manual.Visible=tip.Visible=show;
+                var area=Screen.FromControl(dialog).WorkingArea;
+                int border=dialog.Height-dialog.ClientSize.Height;
+                dialog.Height=Math.Min(area.Height,dialog.LogicalToDeviceUnits(compactHeight+extra)+border);
+                if (dialog.Bottom>area.Bottom) dialog.Top=area.Bottom-dialog.Height;
+            } finally { dialog.ResumeLayout(true); }
+        }
         string? folder=null;
         string? updateHash=null;
         bool busy=false,edited=false;
@@ -91,6 +116,7 @@ sealed partial class PanelController
                     }
                 }
                 bool live=Connected();
+                ShowManualSteps(!live && result.ShowManualSteps);
                 connection.Text=live ? "MSFS connected" : "MSFS disconnected";
                 connection.ForeColor=live ? Mint : Muted;
                 heading.Text=result.Heading;
@@ -116,6 +142,7 @@ sealed partial class PanelController
             catch (Exception e) when (MsfsSetup.FileError(e))
             {
                 if (dialog.IsDisposed) return;
+                ShowManualSteps(false);
                 heading.Text="Unable to check files";
                 heading.ForeColor=Amber;
                 detail.Text=e.Message;
@@ -136,6 +163,7 @@ sealed partial class PanelController
         dialog.FormClosing+=(_,e)=>{ if (busy && !done.Enabled && e.CloseReason==CloseReason.UserClosing) e.Cancel=true; };
         path.TextChanged+=(_,_)=>{
             if (busy) return;
+            ShowManualSteps(false);
             edited=true;
             folder=updateHash=null;
             install.Enabled=false;
@@ -163,14 +191,19 @@ sealed partial class PanelController
             }
             await Refresh();
         };
-        browse.Click+=async (_,_)=>{
+        string? Browse()
+        {
             using var picker=new FolderBrowserDialog {
                 Description="Select the MSFS 2024 folder containing FlightSimulator2024.exe",
                 UseDescriptionForTitle=true,ShowNewFolderButton=false,
                 InitialDirectory=folder!=null && !MsfsSetup.ProtectedFolder(folder) ? folder : ""
             };
-            if (picker.ShowDialog(dialog)!=DialogResult.OK) return;
-            path.Text=picker.SelectedPath;
+            return picker.ShowDialog(dialog)==DialogResult.OK ? picker.SelectedPath : null;
+        }
+        browse.Click+=async (_,_)=>{
+            var selected=selectFolder==null ? Browse() : selectFolder();
+            if (selected==null) return;
+            path.Text=selected;
             await Refresh();
         };
         install.Click+=async (_,_)=>{

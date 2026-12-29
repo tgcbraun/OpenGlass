@@ -653,7 +653,14 @@ static partial class PresenterTests
             var dest=Path.Combine(folder,"version.dll");
             var exe=Path.Combine(folder,MsfsSetup.Simulator);
             bool running=false;
-            var service=new MsfsSetup(root.FullName,()=>running,f=>f==exe);
+            MsfsSetup.Identity Steam(string f) => f==exe ? MsfsSetup.Identity.Verified : MsfsSetup.Identity.PublisherMismatch;
+            bool blockCopy=false;
+            FileStream? copyLock=null;
+            var service=new MsfsSetup(root.FullName,()=>{
+                // Simulate a copy failure after the package hash check.
+                if (blockCopy) copyLock??=File.Open(bundled,FileMode.Open,FileAccess.Read,FileShare.None);
+                return running;
+            },Steam);
             var drive=root.CreateSubdirectory("TestDrive").FullName;
             string MakeSim(params string[] parts) {
                 var location=Directory.CreateDirectory(Path.Combine([drive,..parts])).FullName;
@@ -692,11 +699,14 @@ static partial class PresenterTests
                 catch (ArgumentException) {}
             }
             string? Denied(string _) => throw new UnauthorizedAccessException();
-            Check(MsfsSetup.VerifySimulator(xboxExe,Denied,()=>[gameRoot]) &&
-                MsfsSetup.VerifySimulator(xboxExe,_=>null,()=>[registered]) &&
-                !MsfsSetup.VerifySimulator(xboxExe,Denied,()=>[custom]) &&
-                !MsfsSetup.VerifySimulator(xboxExe,_=>"Unrelated",()=>[registered]) &&
-                !MsfsSetup.VerifySimulator(Path.Combine(protectedDir,MsfsSetup.Simulator),Denied,()=>[protectedDir]),
+            // Exercise the real import even on a Steam-only PC with no Xbox registration.
+            uint capacity=0;
+            Check(MsfsSetup.GetPackagePathByFullName2("invalid",0,ref capacity,null)!=0,"Resolve Windows package API");
+            Check(MsfsSetup.VerifySimulator(xboxExe,Denied,()=>[gameRoot])==MsfsSetup.Identity.Verified &&
+                MsfsSetup.VerifySimulator(xboxExe,_=>null,()=>[registered])==MsfsSetup.Identity.Verified &&
+                MsfsSetup.VerifySimulator(xboxExe,Denied,()=>[custom])==MsfsSetup.Identity.DifferentFolder &&
+                MsfsSetup.VerifySimulator(xboxExe,_=>"Unrelated",()=>[registered])==MsfsSetup.Identity.PublisherMismatch &&
+                MsfsSetup.VerifySimulator(Path.Combine(protectedDir,MsfsSetup.Simulator),Denied,()=>[protectedDir])==MsfsSetup.Identity.DifferentFolder,
                 "Only the matching accessible Store registration can corroborate hidden version information");
             Check(service.Check(null).State==MsfsSetup.State.Unknown &&
                 service.Install(folder).State==MsfsSetup.State.Invalid,"Require a simulator directory");
@@ -706,6 +716,60 @@ static partial class PresenterTests
             File.WriteAllText(bundled,"modified");
             Check(service.Install(folder).State==MsfsSetup.State.Unavailable && !File.Exists(dest),"Reject incorrect bytes");
             File.Copy(Path.Combine(AppContext.BaseDirectory,"Module",MsfsSetup.BundledFile),bundled,true);
+            string[] packages=[];
+            var xbox=new MsfsSetup(root.FullName,()=>running,f=>MsfsSetup.VerifySimulator(f,Denied,()=>packages));
+            var manual=Path.Combine(registered,MsfsSetup.InstalledFile);
+            Check(xbox.Check(registered).Heading=="No Xbox package path found" &&
+                xbox.Check(gameRoot).Heading=="Game executable unavailable" &&
+                xbox.Check("relative").Heading=="Local drive required","Separate setup failure reasons");
+            packages=[custom];
+            Check(xbox.Install(registered).Heading=="Xbox folder mismatch" && !File.Exists(manual),"No fallback by filename");
+            packages=[gameRoot];
+            running=true;
+            Check(!xbox.Install(registered).CanInstall && !File.Exists(manual),"Xbox installation blocked in flight");
+            running=false;
+            // Post clicks through the WinForms message loop so async dialog
+            // continuations create newly visible controls on the UI thread.
+            static void ClickSetup(Button button,Action wait)
+            {
+                button.BeginInvoke(button.PerformClick);
+                wait();
+            }
+            using (var xboxDialog=PanelController.BuildMsfsSetup(new SampleCatalog {Aircraft="A320"},xbox,()=>null,
+                profiles:[],rememberFolder:_=>{},clipboardText:()=>$"\"{xboxExe}\"",selectFolder:()=>gameRoot)) {
+                xboxDialog.Show();
+                var actions=xboxDialog.Controls.OfType<Button>();
+                var retry=actions.Single(b=>b.Text=="Recheck");
+                var copy=actions.Single(b=>b.Text=="Install module");
+                void WaitXbox() {
+                    var elapsed=Stopwatch.StartNew();
+                    do { Application.DoEvents(); Thread.Sleep(10); } while (!retry.Enabled && elapsed.ElapsedMilliseconds<4000);
+                    Check(retry.Enabled,"Xbox dialog timeout");
+                }
+                WaitXbox();
+                var help=xboxDialog.Controls.OfType<Label>().Single(l=>l.Text.StartsWith("1. Close MSFS"));
+                Check(!help.Visible,"No fallback before selecting a folder");
+                packages=[];
+                ClickSetup(actions.Single(b=>b.Text=="Select folder…"),WaitXbox);
+                Check(help.Visible && !copy.Enabled,"Xbox registration failure shows fallback");
+                Screenshot(xboxDialog,"msfs-unverified");
+                packages=[gameRoot];
+                ClickSetup(retry,WaitXbox);
+                Check(!help.Visible && copy.Enabled && !File.Exists(manual),"Verified Xbox root hides fallback without writing");
+                File.Copy(bundled,manual);
+                packages=[];
+                ClickSetup(retry,WaitXbox);
+                Check(!help.Visible,"Never offer a manual overwrite when registration is unavailable");
+                packages=[gameRoot];
+                ClickSetup(actions.Single(b=>b.Text=="Paste"),WaitXbox);
+                Check(!help.Visible && !copy.Enabled && copy.Text=="Up to date" && xbox.Check(registered).State==MsfsSetup.State.Installed,
+                    "Pasted Xbox path recognizes matching manual install");
+                File.Delete(manual);
+                Directory.CreateDirectory(manual);
+                Check(xbox.Install(registered).State==MsfsSetup.State.Conflict,"Prevent writes through occupied DLL path");
+                Directory.Delete(manual);
+                xboxDialog.Close();
+            }
             running=true;
             Check(!service.Install(folder).CanInstall && !File.Exists(dest),"Block while MSFS runs");
             running=false;
@@ -719,7 +783,7 @@ static partial class PresenterTests
             Check(service.Install(folder).State==MsfsSetup.State.Conflict && !File.Exists(dest),"Direct under another name");
             File.WriteAllText(dxgi,"unrelated");
             var checks=0;
-            var race=new MsfsSetup(root.FullName,()=>++checks>1,f=>f==exe);
+            var race=new MsfsSetup(root.FullName,()=>++checks>1,Steam);
             Check(!race.Install(folder).CanInstall && checks==2 && !File.Exists(dest) &&
                 !Directory.EnumerateFiles(folder,"*.tmp").Any(),"Simulator launch during copy");
             File.WriteAllText(dest,"existing");
@@ -746,21 +810,51 @@ static partial class PresenterTests
             Check(!path.ReadOnly && buttons.Any(b=>b.Text=="Select folder…"),"Editable path and folder picker");
             path.Text="bad path";
             Check(!install.Enabled,"Editing must revoke the previous installation target immediately");
-            recheck.PerformClick(); WaitForResult();
+            ClickSetup(recheck,WaitForResult);
             Check(!install.Enabled && path.Text=="bad path" && remembered==null,"Never fall back to discovery for invalid input");
             path.Text=protectedDir;
-            recheck.PerformClick(); WaitForResult();
+            ClickSetup(recheck,WaitForResult);
             Check(!install.Enabled && remembered==null,"Never remember or install into WindowsApps");
-            buttons.Single(b=>b.Text=="Paste").PerformClick(); WaitForResult();
+            ClickSetup(buttons.Single(b=>b.Text=="Paste"),WaitForResult);
             Check(install.Enabled && path.Text==folder && remembered==folder && !File.Exists(dest),
                 "Pasting a quoted path verifies and remembers only the parent, with no install");
-            Check(dialog.Controls.OfType<Label>().Any(l=>l.Text.Contains("required for instrument capture") &&
-                l.Text.Contains(@"Module\README.txt") && l.Text.Contains("Only recognized OpenGlass")) &&
+            var manualHeading=dialog.Controls.OfType<Label>().Single(l=>l.Text.Contains("Xbox app and Microsoft Store versions"));
+            var tip=dialog.Controls.OfType<Label>().Single(l=>l.Text.StartsWith("1. Close MSFS and OpenGlass"));
+            int compact=dialog.Height;
+            Check(!manualHeading.Visible && !tip.Visible,"No manual steps while automatic installation is available");
+            try {
+                blockCopy=true;
+                ClickSetup(install,WaitForResult);
+            } finally { blockCopy=false; copyLock?.Dispose(); }
+            Check(!File.Exists(dest) && !install.Enabled,"Failed install must leave the destination empty");
+
+            Check(manualHeading.Visible && tip.Visible,"Failed installation must reveal manual instructions");
+            Check(!tip.InvokeRequired && !manualHeading.InvokeRequired,"Manual instructions created off the UI thread");
+            Check(tip.Text.Contains("Module folder where you extracted OpenGlass") &&
+                tip.Text.Contains("Copy OpenGlass.Capture.dll to the folder containing FlightSimulator2024.exe") &&
+                tip.Text.Contains("Rename the copied DLL to version.dll") && tip.Text.Contains("Do not overwrite an existing file"),
+                "Show complete Xbox fallback and overwrite warning");
+            foreach(var label in new[]{manualHeading,tip}) {
+                var needed=TextRenderer.MeasureText(label.Text,label.Font,new Size(label.Width,int.MaxValue),
+                    TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
+                Check(needed.Height<=label.Height && needed.Width<=label.Width,
+                    $"Manual help needs {needed} but has {label.Size}");
+            }
+            foreach(Control c in dialog.Controls)
+                Check(c==tip || !c.Bounds.IntersectsWith(tip.Bounds),$"Xbox instructions overlap {c.GetType().Name} at {c.Bounds}");
+            Screenshot(dialog,"msfs-install-failed");
+            path.Text=protectedDir;
+            Check(!manualHeading.Visible && !tip.Visible && dialog.Height==compact,"Editing collapses stale help");
+            ClickSetup(recheck,WaitForResult);
+            Check(!tip.Visible,"Do not suggest installation in a protected folder");
+            path.Text=folder;
+            ClickSetup(recheck,WaitForResult);
+            Check(install.Enabled && !tip.Visible,"Successful recheck clears fallback");
+            Check(dialog.Controls.OfType<Label>().Any(l=>l.Text.Contains("capture instruments")) &&
                 dialog.Controls.OfType<Panel>().SelectMany(p=>p.Controls.OfType<Label>())
                     .Any(l=>l.Text.Contains("OpenGlass.Capture.dll here as version.dll")),"Explain capture and both filenames before install");
             Screenshot(dialog,"rc-msfs-setup");
-            install.PerformClick();
-            WaitForResult();
+            ClickSetup(install,WaitForResult);
             Check(!install.Enabled && service.Check(folder).State==MsfsSetup.State.Installed &&
                 File.ReadAllBytes(bundled).SequenceEqual(File.ReadAllBytes(dest)) &&
                 !File.Exists(Path.Combine(folder,MsfsSetup.BundledFile)) &&
@@ -770,12 +864,12 @@ static partial class PresenterTests
                 info.ProductName?.StartsWith("OpenGlass")==true && info.FileDescription?.Contains("MSFS 2024 instrument capture")==true,
                 "Identify the installed module in Windows properties and retain Direct recognition");
             Check(service.Install(folder).State==MsfsSetup.State.Installed,"Repeat install");
-            recheck.PerformClick();
-            WaitForResult();
+            ClickSetup(recheck,WaitForResult);
             Check(!install.Enabled && dialog.Controls.OfType<Panel>().SelectMany(p=>p.Controls.OfType<Label>())
                 .Any(l=>l.Text.Contains("Installed · SHA-256 matches")),"Show file match status");
             Screenshot(dialog,"rc-msfs-installed");
-            Check(install.Text=="Up to date","Identical module must not offer an update");
+            Check(install.Text=="Up to date" && !tip.Visible && !manualHeading.Visible && dialog.Height==compact,
+                "Identical module must not offer an update or manual install steps");
             // Give the temporary copy different bytes while preserving its
             // Windows product metadata, like two builds of Direct 0.2.
             File.AppendAllText(dest,"previous test build");
@@ -790,7 +884,7 @@ static partial class PresenterTests
             Check(service.Install(folder).State==MsfsSetup.State.Blocked && Untouched(),
                 "Install cannot turn into update");
             running=true;
-            recheck.PerformClick(); WaitForResult();
+            ClickSetup(recheck,WaitForResult);
             Check(!install.Enabled && install.Text=="Update module" && !service.Update(folder,reviewed).CanUpdate &&
                 Untouched(),"Update blocked while MSFS runs");
             running=false;
@@ -804,19 +898,19 @@ static partial class PresenterTests
             File.Copy(Path.Combine(AppContext.BaseDirectory,"Module",MsfsSetup.BundledFile),bundled,true);
             using (var locked=File.Open(dest,FileMode.Open,FileAccess.Read,FileShare.Read))
                 Check(service.Update(folder,reviewed).State==MsfsSetup.State.Blocked && Untouched(),"Locked file remains intact");
-            recheck.PerformClick(); WaitForResult();
+            ClickSetup(recheck,WaitForResult);
             Check(install.Enabled && install.Text=="Update module","Offer a one-click update");
             path.Text=Path.Combine(folder,"unrelated.exe");
             Check(!install.Enabled && install.Text=="Install module","Editing discards update approval");
-            recheck.PerformClick(); WaitForResult();
+            ClickSetup(recheck,WaitForResult);
             Check(!install.Enabled && Untouched(),"Wrong executable cannot update the previous location");
             path.Text=folder;
-            recheck.PerformClick(); WaitForResult();
+            ClickSetup(recheck,WaitForResult);
             Check(install.Enabled && install.Text=="Update module","Recheck the correct folder before updating");
             Screenshot(dialog,"rc-msfs-update");
             File.AppendAllText(dest,"changed after review");
             var changed=File.ReadAllBytes(dest);
-            install.PerformClick(); WaitForResult();
+            ClickSetup(install,WaitForResult);
             Check(!install.Enabled && File.ReadAllBytes(dest).SequenceEqual(changed) && Backups().Length==0,
                 "Require a fresh check if the reviewed build changed");
             File.WriteAllText(dest,"unrelated version.dll");
@@ -826,8 +920,8 @@ static partial class PresenterTests
             Check(service.Update(folder,reviewed).State==MsfsSetup.State.Blocked && !File.Exists(dest),
                 "Update cannot become install");
             File.WriteAllBytes(dest,old);
-            recheck.PerformClick(); WaitForResult();
-            install.PerformClick(); WaitForResult();
+            ClickSetup(recheck,WaitForResult);
+            ClickSetup(install,WaitForResult);
             var backup=Backups().Single();
             Check(!install.Enabled && install.Text=="Up to date" && service.Check(folder).State==MsfsSetup.State.Installed &&
                 File.ReadAllBytes(dest).SequenceEqual(File.ReadAllBytes(bundled)) && File.ReadAllBytes(backup).SequenceEqual(old) &&
@@ -1176,13 +1270,20 @@ static partial class PresenterTests
         Focus("select");
         Screenshot(controller,"rc-controller");
         CheckResponsive(controller);
+        // The layout sweep can outlast the synthetic feed's 2.5 s lifetime.
+        // Deliver another frame before checking handles, colors and Fly.
+        var afterResize=new Bitmap(320,240);
+        using (var g=Graphics.FromImage(afterResize)) g.Clear(Color.Navy);
+        a.Feed.Offer(afterResize,Environment.TickCount64);
+        controller.Tick();
+        controller.ShowSelected();
         using (var active = Render(a)) Sample(active,0,0,64,224,208);
         using (var idle = Render(b)) Sample(idle,0,0,0,0,128);
         a.HideIdleHandles(Environment.TickCount64+2000);
         using (var idle = Render(a)) Sample(idle,0,0,0,0,128);
         controller.Fly(false);
         Focus("fly");
-        Check(a.Flying && Pinned(a), "Pin during Fly");
+        Check(a.Flying && Pinned(a), $"Pin during Fly (Fly={a.Flying}, pinned={Pinned(a)}, live={a.Live}/{b.Live}, enabled={controller.fly.Enabled})");
         a.Feed.Validate([],true);
         controller.Tick();
         Check(a.Held && b.Held && !a.Live && !b.Live && a.Feed.Image==null && a.Feed.Rate==0,
@@ -1190,8 +1291,7 @@ static partial class PresenterTests
         using (var paused=Render(a))
         {
             Sample(paused,160,120,0,0,128);
-            Check(Enumerable.Range(0,40).Any(y=>Enumerable.Range(0,96).Any(x=>paused.GetPixel(x,y).R>150)),
-                "Missing pause indicator on retained frame");
+            Check(!HasWarning(paused),"Flashed a pause indicator during a short interruption");
         }
         a.Feed.Validate([target],true);
         controller.Tick();
@@ -1401,6 +1501,48 @@ static partial class PresenterTests
         Console.WriteLine("24 alternating live frames and shared subscription passed.");
     }
 
+    static bool HasWarning(Bitmap image) =>
+        Enumerable.Range(0,40).Any(y=>Enumerable.Range(0,96).Any(x=>image.GetPixel(x,y).R>150));
+
+    static void CheckPauseWarning()
+    {
+        var target=new Target(123,320,240,66844,200);
+        var broker=new PanelBroker(new DirectMetrics(16));
+        using var a=new PanelWindow("Edit",broker,_=>{}) {ClientSize=new(160,120)};
+        using var b=new PanelWindow("Fly",broker,_=>{}) {ClientSize=new(160,120)};
+        a.Bind(target);
+        b.Bind(target);
+        b.SetFlight(true,false,false);
+        var feed=a.Feed!;
+        Check(feed==b.Feed && !a.Live && !a.Held,"Initial no-feed is not a pause");
+        void CheckBoth(bool warning)
+        {
+            foreach(var p in new[]{a,b}) {
+                var count=p.Metrics!.Fresh;
+                using var image=Render(p);
+                Check(p.Held && !p.Live && feed.Image==null && HasWarning(image)==warning &&
+                    p.Metrics.Fresh==count,"Warning timing, input eligibility or live paint accounting");
+            }
+        }
+        for(int i=0;i<2;i++) {
+            long start=Environment.TickCount64;
+            feed.Validate([target],true);
+            feed.Offer(new(320,240),start,Stopwatch.GetTimestamp());
+            Check(feed.Refresh() && a.Live && b.Live && !feed.WarnDirect,"Fresh delivery clears warning");
+            feed.Validate([],true);
+            Check(feed.Refresh(start+1000) && !feed.Refresh(start+2000),"One repaint on omission");
+            CheckBoth(false);
+            feed.Validate([target],true);
+            Check(!feed.Refresh(start+3000),"No warning at exactly three seconds");
+            CheckBoth(false);
+            Check(feed.Refresh(start+3001) && !feed.Refresh(start+6000),"Single threshold repaint without delivery");
+            CheckBoth(true);
+        }
+        feed.Validate([],false);
+        feed.Refresh();
+        Check(feed.Lost && !a.Held && !b.Held && !feed.WarnDirect,"Disconnect clears retention immediately");
+    }
+
     // Synthetic Direct header only. No simulator process, SDK or WARP executable.
     static void CheckDirectGaps()
     {
@@ -1453,6 +1595,7 @@ static partial class PresenterTests
         var last=feed.Image;
         Thread.Sleep(PanelFeed.TimeoutMs+30);
         Check(feed.Refresh() && feed.Image==null && feed.LastDirect==last && !feed.Lost,"Stale Direct frame must be paint-only");
+        Check(feed.Refresh(feed.LastFrame+3001) && feed.WarnDirect,"Expiry must not restart warning clock");
         var slow=new Viewer(peer.Id,true,false);
         var fast=new Viewer(peer.Id,false,false);
         Publish(peer);
@@ -1536,6 +1679,11 @@ static partial class PresenterTests
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
+        if (args is ["--xp-crops"]) { CheckFlightCrops(); CheckPanelComparison(); return; }
+        if (args is ["--desktop-only"]) { CheckDesktop(); return; }
+        if (args is ["--paint-rate"]) { CheckPaintRate(); return; }
+        if (args.Length==0 || args is ["--scaling"]) CheckScaling(args.Length!=0);
+        if (args is ["--scaling"]) return;
         if (args.Length==0 || args is ["--insane-only"]) CheckInsane();
         if (args is ["--insane-only"]) { CheckDirectPixels(); return; }
         if (args.Length==0 || args is ["--settings-only"]) CheckCaptureSettings();
@@ -1546,6 +1694,7 @@ static partial class PresenterTests
             return;
         }
         CheckDirectPixels();
+        CheckPauseWarning();
         CheckDirectGaps();
         if (args is ["--direct-gaps"]) return;
         if (args is ["--lan-only"]) { Task.Run(CheckLan).GetAwaiter().GetResult(); return; }

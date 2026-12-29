@@ -4,6 +4,118 @@ using System.Runtime.InteropServices;
 
 static partial class PresenterTests
 {
+    // Synthetic delivery clock only. No capture, simulator, SDK or WARP process.
+    static void CheckPaintRate()
+    {
+        var broker=new PanelBroker(new DirectMetrics(16));
+        var panels=Enumerable.Range(0,4).Select(i=>new PanelWindow("Test",broker,_=>{}) {
+            Bounds=new Rectangle(25+410*(i%2),25+410*(i/2),384,384)
+        }).ToArray();
+        try {
+            for(int i=0;i<4;i++) panels[i].Bind(new Target(i+1,768,768,28,1));
+            using var self=Process.GetCurrentProcess();
+            var timer=Stopwatch.StartNew();
+            void Run(int seconds) {
+                timer.Restart();
+                for(int n=0;n<16*seconds;n++) {
+                    foreach(var panel in panels) {
+                        var read=Stopwatch.GetTimestamp();
+                        var image=new Bitmap(768,768,System.Drawing.Imaging.PixelFormat.Format32bppRgb);
+                        using(var g=Graphics.FromImage(image)) {
+                            g.Clear(Color.Black);
+                            g.DrawLine(Pens.White,n,0,n+100,767);
+                        }
+                        panel.Feed!.Offer(image,Environment.TickCount64,read);
+                        panel.Feed.Refresh();
+                        panel.Refresh();
+                    }
+                    Application.DoEvents();
+                    double remaining=(n+1)*62.5-timer.Elapsed.TotalMilliseconds;
+                    if (remaining>0) Thread.Sleep((int)remaining);
+                }
+            }
+            Run(3);
+            foreach(var panel in panels) panel.Metrics!.Reset();
+            var cpu=self.TotalProcessorTime;
+            Run(15);
+            Console.WriteLine(JsonSerializer.Serialize(new {elapsed=timer.Elapsed.TotalSeconds,
+                cpuMs=(self.TotalProcessorTime-cpu).TotalMilliseconds, windows=panels.Select(p=>p.Metrics!.Snapshot())}));
+            Check(panels.All(p=>p.Metrics!.Fresh==240),"Missing synthetic paints");
+        } finally { foreach(var panel in panels) panel.Dispose(); }
+    }
+
+    // No simulator or GPU fixture. Compare both sampling paths with the same
+    // fine strokes and saturated neighbours, including an offset sheet crop.
+    static void CheckScaling(bool benchmark)
+    {
+        foreach (var side in new[]{768,2048})
+        {
+            using var image=new Bitmap(side,side,System.Drawing.Imaging.PixelFormat.Format32bppRgb);
+            var crop=side==768 ? new Rectangle(0,0,768,768) : new Rectangle(17,11,2000,1000);
+            using (var g=Graphics.FromImage(image)) {
+                g.Clear(Color.Red);
+                g.FillRectangle(Brushes.Black,crop);
+                g.TranslateTransform(crop.X,crop.Y);
+                for(int i=0;i<crop.Width;i+=2) g.DrawLine(Pens.White,i,0,i,39);
+                for(int i=0;i<crop.Width;i+=7) g.DrawLine(Pens.White,i,50,i,i%5==0 ? 75 : 60);
+                g.DrawString("TEST   123.45   0789",SystemFonts.DefaultFont,Brushes.White,8,90);
+                g.DrawLine(Pens.White,0,125,crop.Width-1,crop.Height-1);
+            }
+            foreach(double scale in new[]{1,.75,.5,.317})
+            {
+                int w=(int)(crop.Width*scale),h=(int)(crop.Height*scale);
+                using var output=new Bitmap(w,h);
+                using var canvas=Graphics.FromImage(output);
+                using var renderer=new PanelRenderer();
+                var fit=new Rectangle(0,0,w,h);
+                renderer.Draw(canvas,image,crop,fit);
+                for(int x=0;x<w;x++) {
+                    var c=output.GetPixel(x,5);
+                    Check(c.R==c.G && c.G==c.B,"Sheet edge bleed");
+                    if(scale==1) Check(c.R==(x%2==0?255:0),"Native detail lost");
+                    if(scale==.5) Check(c.R is >=125 and <=130,"Half-scale aliasing");
+                }
+                for(int y=0;y<h;y++)
+                    foreach(var x in new[]{0,w-1}) {
+                        var c=output.GetPixel(x,y);
+                        Check(c.R==c.G && c.G==c.B,"Adjacent instrument leaked into scaled crop");
+                    }
+                if (!benchmark) continue;
+                foreach(bool filtered in new[]{false,true}) {
+                    var watch=Stopwatch.StartNew();
+                    for(int i=0;i<20;i++) {
+                        if(filtered) renderer.Draw(canvas,image,crop,fit);
+                        else {
+                            canvas.PixelOffsetMode=System.Drawing.Drawing2D.PixelOffsetMode.Half;
+                            canvas.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;
+                            canvas.DrawImage(image,fit,crop,GraphicsUnit.Pixel);
+                        }
+                    }
+                    Console.WriteLine($"{side} at {scale} filtered={filtered} {watch.Elapsed.TotalMilliseconds/20:F3} ms/draw");
+                    using var detail=output.Clone(new Rectangle(0,0,220,140),output.PixelFormat);
+                    detail.Save($"sample-{side}-{w}-{filtered}.png",System.Drawing.Imaging.ImageFormat.Png);
+                }
+            }
+        }
+        // A packed XP crop is already local to the bitmap. Exercise the
+        // non-vector tail sizes, a mixed-axis stretch and letterbox offsets.
+        using var packed=new Bitmap(427,391,System.Drawing.Imaging.PixelFormat.Format32bppRgb);
+        using (var g=Graphics.FromImage(packed)) g.Clear(Color.Lime);
+        using var stretched=new Bitmap(500,500);
+        using var graphics=Graphics.FromImage(stretched);
+        using var draw=new PanelRenderer();
+        foreach(var size in new[]{new Size(139,127),new Size(201,444)}) {
+            graphics.Clear(Color.Black);
+            var fit=new Rectangle(new Point(7,11),size);
+            draw.Draw(graphics,packed,new(Point.Empty,packed.Size),fit);
+            Sample(stretched,6,11,0,0,0);
+            Sample(stretched,fit.Right,fit.Bottom-1,0,0,0);
+            Check(stretched.GetPixel(7,11).G>=250 && stretched.GetPixel(fit.Right-1,fit.Bottom-1).G>=250,
+                "Scaled packed crop edges");
+        }
+        Console.WriteLine("Native pixels, filtered reductions and crop borders passed.");
+    }
+
     [DllImport("user32.dll")]
     static extern uint MsgWaitForMultipleObjectsEx(uint count,nint handles,uint timeout,uint mask,uint flags);
 

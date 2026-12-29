@@ -13,7 +13,7 @@ sealed partial class PanelController
         Mint = Color.FromArgb(99,229,199), Amber = Color.FromArgb(255,185,110);
     static readonly Font Mono = new("Consolas", 9.5f);
     static readonly Font Strong = new("Segoe UI Semibold", 10);
-    const string Version = "0.3.4-multi";
+    const string Version = "0.3.5-dev";
     readonly ToolTip tips = new() { AutoPopDelay = 10000 };
     internal readonly Panel preview = new Canvas();
     readonly Canvas monitorMap = new();

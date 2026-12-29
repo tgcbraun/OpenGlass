@@ -1,10 +1,14 @@
-OpenGlass 0.3.4-multi     /     Windows x64     /     Free for flight simulation
+OpenGlass 0.3.5-dev     /     Windows x64     /     Free for flight simulation
 =========================================================================
 
 Extract the entire ZIP into its own folder outside both simulators.
 Keep the files together. OpenGlass.exe includes the .NET runtime.
 Use one host and one active simulator. There is no simulator picker.
 If you are upgrading, save your profile and exit the old host from the tray.
+
+From 0.3.4, keep the installed MSFS module and XP12 plugin. Run the new
+OpenGlass.exe. To roll back, exit from the tray and reopen the old app.
+Update optional startup with MSFS closed if you change app folders.
 
 Updating from 0.3.1 through 0.3.3? Close MSFS. Start the extracted app.
 Use MSFS setup > Update module, then Recheck. Keep your XP12 plugin.
@@ -72,7 +76,10 @@ Your first layout
    profile name to check the match count. Unique named displays can
    reconnect locally. Verify each seat and select missing sources. A matching
    image size restores the crop automatically. Reset shows the full image.
-6. PAUSED means the last picture is frozen. Touch is disabled. MSFS can
+6. Reduced desktop panels smooth fine lines. Use 1:1 for native pixels.
+   The dashboard reports stale MSFS images immediately. Panel windows
+   show PAUSED after more than three seconds since the last fresh frame.
+   A retained picture is frozen and touch is disabled throughout. MSFS can
    replace an instrument texture during a camera change. Leave the panel
    open while OpenGlass checks for the same instrument and fresh frames.
 

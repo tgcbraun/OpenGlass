@@ -1,11 +1,83 @@
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.X86;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 // OpenGlass desktop presenter, unofficial modification of Panel Relay Direct.
 // Based on Glass Cockpit DLSS Fix by IFreemz
 // https://github.com/IFreemz/msfs2024-glass-cockpit-dlss-fix
+// One STA-owned scratch image per reduced panel, reused across deliveries.
+sealed class PanelRenderer : IDisposable
+{
+    Bitmap? half;
+    public void Dispose() { half?.Dispose(); half=null; }
+
+    // Two rows of four RGB pixels become two pixels. Each pair of channel
+    // averages rounds up by at most one level. Never read beyond the crop.
+    static unsafe void Reduce(BitmapData src,BitmapData dst)
+    {
+        for(int y=0;y<dst.Height;y++) {
+            byte* a=(byte*)src.Scan0+2*y*src.Stride, b=a+src.Stride;
+            byte* row=(byte*)dst.Scan0+y*dst.Stride;
+            for(int x=0;x<dst.Width;x+=2) {
+                var vertical=Sse2.Average(Sse2.LoadVector128(a+x*8),Sse2.LoadVector128(b+x*8)).AsUInt32();
+                var pair=Sse2.Average(Sse2.Shuffle(vertical,0x88).AsByte(),Sse2.Shuffle(vertical,0xdd).AsByte());
+                Sse2.StoreScalar((ulong*)(row+x*4),pair.AsUInt64());
+            }
+        }
+    }
+
+    public void Draw(Graphics g,Bitmap image,Rectangle source,Rectangle fit)
+    {
+        g.PixelOffsetMode=PixelOffsetMode.Half;
+        if (fit.Width>=source.Width && fit.Height>=source.Height) {
+            g.InterpolationMode=InterpolationMode.NearestNeighbor;
+            g.DrawImage(image,fit,source,GraphicsUnit.Pixel);
+            return;
+        }
+        if (Sse2.IsSupported && image.PixelFormat==PixelFormat.Format32bppRgb &&
+            source.Width%4==0 && source.Height%2==0 && fit.Width*2<=source.Width && fit.Height*2<=source.Height)
+        {
+            var size=new Size(source.Width/2,source.Height/2);
+            if (half?.Size!=size) {
+                Dispose();
+                half=new Bitmap(size.Width,size.Height,image.PixelFormat);
+            }
+            var src=image.LockBits(source,ImageLockMode.ReadOnly,image.PixelFormat);
+            try {
+                var dst=half.LockBits(new Rectangle(Point.Empty,size),ImageLockMode.WriteOnly,half.PixelFormat);
+                try { Reduce(src,dst); } finally { half.UnlockBits(dst); }
+            } finally { image.UnlockBits(src); }
+            image=half;
+            source=new(Point.Empty,size);
+            if (fit.Size==size) { g.DrawImageUnscaled(image,fit.Location); return; }
+        }
+        bool prefilter=fit.Width*2<source.Width || fit.Height*2<source.Height;
+        g.InterpolationMode=prefilter ? InterpolationMode.HighQualityBilinear : InterpolationMode.Bilinear;
+        void DrawCrop(Bitmap pixels)
+        {
+            if (!prefilter && fit.Width<=source.Width && fit.Height<=source.Height) {
+                g.DrawImage(pixels,fit,new Rectangle(Point.Empty,source.Size),GraphicsUnit.Pixel);
+                return;
+            }
+            using var edges=new ImageAttributes();
+            edges.SetWrapMode(WrapMode.TileFlipXY);
+            g.DrawImage(pixels,fit,0,0,source.Width,source.Height,GraphicsUnit.Pixel,edges);
+        }
+        if (image.Size==source.Size) { DrawCrop(image); return; }
+        // Wrap at the crop boundary, never at the adjacent instrument. The
+        // view borrows the locked rows for this synchronous draw only.
+        var bits=image.LockBits(source,ImageLockMode.ReadOnly,image.PixelFormat);
+        try {
+            using var view=new Bitmap(source.Width,source.Height,bits.Stride,image.PixelFormat,bits.Scan0);
+            DrawCrop(view);
+        } finally { image.UnlockBits(bits); }
+    }
+}
+
 sealed class PanelWindow : Form
 {
     const int ToolWindow = 0x80, NoActivate = 0x08000000, Transparent = 0x20, Layered = 0x80000;
@@ -16,6 +88,7 @@ sealed class PanelWindow : Form
     [DllImport("user32.dll")] static extern bool SetLayeredWindowAttributes(nint hwnd, uint key, byte alpha, uint flags);
 
     readonly PanelBroker broker;
+    readonly PanelRenderer renderer=new();
     readonly Action<PanelWindow> select;
     public PanelFeed? Feed { get; private set; }
     internal DirectMetrics.Window? Metrics { get; private set; }
@@ -31,6 +104,7 @@ sealed class PanelWindow : Form
     internal string Label;
     public bool Live => Feed is { Holding:false } && Feed.ForCrop(Crop) != null;
     public bool Held => Feed?.LastDirect!=null || Feed is { Holding:true } && Feed.ForCrop(Crop) != null;
+    bool ShowPause => Held && Feed is { Holding:true } or { WarnDirect:true };
     MfdInput? controlsForMfd;
     [System.ComponentModel.DefaultValue(null)]
     internal MfdInput? ControlsForMfd {
@@ -122,6 +196,7 @@ sealed class PanelWindow : Form
 
     public void Bind(Target? target)
     {
+        renderer.Dispose();
         StopTracking();
         ControlsForMfd=target!=null && defaultInput?.Supports(target.Id)==true ? defaultInput : null;
         InputError=null;
@@ -139,6 +214,7 @@ sealed class PanelWindow : Form
 
     protected override void Dispose(bool disposing)
     {
+        if (disposing) renderer.Dispose();
         if (disposing) StopTracking();
         if (disposing && Feed != null)
         {
@@ -186,13 +262,11 @@ sealed class PanelWindow : Form
         g.Clear(Color.Black);
         if (Feed is { } feed && (feed.ForCrop(Crop) ?? feed.LastDirect) is Bitmap image)
         {
-            g.InterpolationMode = InterpolationMode.NearestNeighbor;
-            g.PixelOffsetMode = PixelOffsetMode.Half;
             var source=image.Size==Crop.Size ? new Rectangle(Point.Empty,Crop.Size) : Crop;
             long start=Metrics==null ? 0 : System.Diagnostics.Stopwatch.GetTimestamp();
-            g.DrawImage(image, Fit(ClientSize, Crop.Size, Stretch), source, GraphicsUnit.Pixel);
+            renderer.Draw(g,image,source,Fit(ClientSize,Crop.Size,Stretch));
             if (Metrics!=null && Live) Metrics.Paint(feed.Read,feed.Offered,start);
-            if (Held && (Flying || !Capture && handlesUntil == 0))
+            if (ShowPause && (Flying || !Capture && handlesUntil == 0))
                 TextRenderer.DrawText(g, feed.Holding ? "PAUSED" : "PAUSED · LAST FRAME", Font,
                     new Point(2,2), Color.FromArgb(249,199,121), Color.Black);
         }
@@ -215,7 +289,7 @@ sealed class PanelWindow : Form
             foreach (int y in new[] {0, (Height-d)/2, Height-d})
                 if (x == 0 || y == 0 || x == Width-d || y == Height-d)
                     g.FillRectangle(Brushes.Turquoise, x, y, d, d);
-        TextRenderer.DrawText(g, Live ? Label : Held ? "PAUSED  ·  " + Label : Label + "  ·  No feed", Font,
+        TextRenderer.DrawText(g, ShowPause ? "PAUSED  ·  " + Label : Live || Held ? Label : Label + "  ·  No feed", Font,
             new Point(d+2,d+2), Color.White, Color.Black);
         if (Capture && cropping) g.DrawRectangle(Pens.Yellow, selection);
     }

@@ -78,6 +78,7 @@ sealed class PanelFeed(Target target,DirectMetrics? metrics=null)
     volatile bool cameraPaused;
     volatile bool direct;
     bool showingLast;
+    internal bool WarnDirect { get; private set; }
     long resumeDeadline;
     public bool Holding { get; private set; }
     int lastUpdates = target.Updates;
@@ -192,10 +193,10 @@ sealed class PanelFeed(Target target,DirectMetrics? metrics=null)
     // an input target, a new frame for a viewer or a recovery candidate.
     internal Bitmap? LastDirect => direct && !Lost && Current==null ? displayed?.Image : null;
 
-    public bool Refresh()
+    public bool Refresh() => Refresh(Environment.TickCount64);
+    internal bool Refresh(long now)
     {
         var next = Interlocked.Exchange(ref pending, null);
-        long now = Environment.TickCount64;
         if (direct && !Lost)
         {
             if (next!=null && (Missing || !ReferenceEquals(next.Source,Target) || now-next.Time>=TimeoutMs))
@@ -205,14 +206,19 @@ sealed class PanelFeed(Target target,DirectMetrics? metrics=null)
             }
             if (next==null && LastDirect!=null)
             {
-                if (showingLast) return false;
+                // Only the window overlay waits. The controller's regular tick
+                // invalidates every duplicate once when the warning becomes due.
+                // Resume can reset LastFrame before any new pixels arrive.
+                bool warn=now-displayed!.Time>3000;
+                if (showingLast && WarnDirect==warn) return false;
+                WarnDirect=warn;
                 showingLast=true;
                 Rate=displayedCount=0;
                 Menus=MfdMenu.None;
                 return true;
             }
         }
-        if (showingLast) { showingLast=false; rateStart=now; }
+        if (showingLast) { showingLast=WarnDirect=false; rateStart=now; }
         // The X-Plane plugin explicitly reports a camera pause. Preserve
         // its separate resume deadline and packed Fly crops.
         bool paused = cameraPaused && !Lost;

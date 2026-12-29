@@ -14,7 +14,8 @@ sealed class MsfsSetup
     internal const string BundledFile = "OpenGlass.Capture.dll";
     internal const string InstalledFile = "version.dll";
     internal enum State { Unknown, Invalid, Missing, Installed, OtherBuild, Conflict, Unavailable, Blocked }
-    internal record Result(State State, string Heading, string Detail, bool CanInstall=false, string? UpdateHash=null)
+    internal record Result(State State, string Heading, string Detail, bool CanInstall=false, string? UpdateHash=null,
+        bool ShowManualSteps=false)
     {
         public bool CanUpdate => UpdateHash!=null;
     }
@@ -24,10 +25,11 @@ sealed class MsfsSetup
         .FirstOrDefault(a=>a.Key=="OpenGlassModuleSHA256")?.Value;
     readonly string bundled;
     readonly Func<bool> running;
-    readonly Func<string,bool> simulatorFile;
+    internal enum Identity { Verified, PublisherMismatch, NoRegistration, DifferentFolder }
+    readonly Func<string,Identity> simulatorFile;
 
     internal MsfsSetup() : this(AppContext.BaseDirectory,Running,IsSimulator) {}
-    internal MsfsSetup(string root,Func<bool> isRunning,Func<string,bool> validate)
+    internal MsfsSetup(string root,Func<bool> isRunning,Func<string,Identity> validate)
     {
         bundled=Path.Combine(root,"Module",BundledFile);
         running=isRunning;
@@ -44,10 +46,10 @@ sealed class MsfsSetup
         return processes.Length!=0;
     }
 
-    static bool IsSimulator(string path) => VerifySimulator(path,
+    static Identity IsSimulator(string path) => VerifySimulator(path,
         file=>FileVersionInfo.GetVersionInfo(file).CompanyName,RegisteredFolders);
 
-    internal static bool VerifySimulator(string path,Func<string,string?> companyName,Func<IEnumerable<string>> registered)
+    internal static Identity VerifySimulator(string path,Func<string,string?> companyName,Func<IEnumerable<string>> registered)
     {
         // The Xbox app can expose a directory entry but deny version-resource reads.
         // Only the OS registration for Microsoft.Limitless can corroborate that case.
@@ -55,10 +57,14 @@ sealed class MsfsSetup
         try { company=companyName(path); }
         catch (UnauthorizedAccessException) { company=null; }
         catch (Win32Exception ex) when (ex.NativeErrorCode==5) { company=null; }
-        if (!string.IsNullOrEmpty(company)) return company is "Asobo Studio" or "Microsoft Corporation";
+        if (!string.IsNullOrWhiteSpace(company)) return company.Trim() is "Asobo Studio" or "Microsoft Corporation"
+            ? Identity.Verified : Identity.PublisherMismatch;
         var full=Path.GetFullPath(path);
-        return XboxFolders(registered(),[]).Any(folder=>LocalPath(folder) && !ProtectedFolder(folder) &&
-            string.Equals(full,Path.GetFullPath(Path.Combine(folder,Simulator)),StringComparison.OrdinalIgnoreCase));
+        var packages=registered().ToArray();
+        if (packages.Length==0) return Identity.NoRegistration;
+        return XboxFolders(packages,[]).Any(folder=>LocalPath(folder) && !ProtectedFolder(folder) &&
+            string.Equals(full,Path.GetFullPath(Path.Combine(folder,Simulator)),StringComparison.OrdinalIgnoreCase))
+            ? Identity.Verified : Identity.DifferentFolder;
     }
 
     static string? ReadRegistry(string key,string name)
@@ -93,8 +99,9 @@ sealed class MsfsSetup
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]
     static extern int GetPackagesByPackageFamily(string family,ref uint count,[Out] nint[]? names,
         ref uint length,nint buffer);
-    [DllImport("kernel32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]
-    static extern int GetPackagePathByFullName2(string name,int kind,ref uint length,StringBuilder? path);
+    // Kernel32 does not export the path query on all supported systems.
+    [DllImport("kernelbase.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]
+    internal static extern int GetPackagePathByFullName2(string name,int kind,ref uint length,StringBuilder? path);
 
     static List<string> RegisteredFolders()
     {
@@ -111,8 +118,8 @@ sealed class MsfsSetup
                 if (GetPackagesByPackageFamily(family,ref count,names,ref length,buffer)!=0) return result;
                 foreach (var ptr in names) {
                     if (Marshal.PtrToStringUni(ptr) is not string package) continue;
-                    // Effective external, mutable, effective, then install location.
-                    foreach (int kind in new[]{5,1,2,0}) {
+                    // Effective, user and machine external, mutable, effective, install.
+                    foreach (int kind in new[]{5,4,3,1,2,0}) {
                         uint size=0;
                         if (GetPackagePathByFullName2(package,kind,ref size,null)!=more || size is 0 or >32768) continue;
                         var path=new StringBuilder((int)size);
@@ -165,7 +172,15 @@ sealed class MsfsSetup
     internal static bool LocalPath(string folder) => Path.IsPathFullyQualified(folder) &&
         Path.GetPathRoot(folder)?.Length==3 && new DriveInfo(folder[..3]).DriveType==DriveType.Fixed;
 
-    internal static string? Discover() => FindSimulator(Candidates(),IsSimulator);
+    internal static string? Discover() => FindSimulator(Candidates(),file=>!Linked(file) && IsSimulator(file)==Identity.Verified);
+    static bool Linked(string file)
+    {
+        var info=new FileInfo(file);
+        if (info.Attributes.HasFlag(FileAttributes.ReparsePoint) && info.LinkTarget!=null) return true;
+        for (var dir=info.Directory;dir!=null;dir=dir.Parent)
+            if (dir.Attributes.HasFlag(FileAttributes.ReparsePoint) && dir.LinkTarget!=null) return true;
+        return false;
+    }
     internal static string? FindSimulator(IEnumerable<string?> candidates,Func<string,bool> valid,string executable=Simulator)
     {
         foreach (var folder in candidates)
@@ -233,19 +248,41 @@ sealed class MsfsSetup
             info.ProductName?.Contains("Glass Cockpit DLSS Fix",StringComparison.OrdinalIgnoreCase)==true;
     }
 
+    // A verification failure can precede the installed-file check. Never
+    // recommend a manual copy over a DLL, directory or dangling link.
+    static bool EmptyDestination(string dest)
+    {
+        try { return !Path.Exists(dest) && new FileInfo(dest).LinkTarget==null; }
+        catch (Exception e) when (FileError(e)) { return false; }
+    }
+
     internal Result Check(string? folder)
     {
         if (string.IsNullOrEmpty(folder))
             return new(State.Unknown,"Locate MSFS 2024","Select the folder containing FlightSimulator2024.exe or paste its path and click Recheck. For Xbox, use Manage → Files → Browse to find Content.");
         try
         {
+            if (!LocalPath(folder))
+                return new(State.Invalid,"Local drive required","Choose the game folder on a fixed drive on this PC.");
             var exe=Path.Combine(folder,Simulator);
             if (ProtectedFolder(folder))
                 return new(State.Blocked,"Protected Windows folder","Use the Xbox app's Manage → Files → Browse to locate an accessible Content folder. Leave Windows permissions unchanged.");
-            if (!LocalPath(folder) ||
-                !File.Exists(exe) || !simulatorFile(exe))
-                return new(State.Invalid,"Cannot verify MSFS 2024","Select the folder containing FlightSimulator2024.exe. For Xbox, check the registered Content folder under Manage → Files → Browse. Leave Windows permissions unchanged.");
             var dest=Path.Combine(folder,InstalledFile);
+            Result Unverified(string heading,string detail) =>
+                new(State.Invalid,heading,detail,ShowManualSteps:EmptyDestination(dest));
+            if (!File.Exists(exe))
+                return Unverified("Game executable unavailable","FlightSimulator2024.exe is missing or inaccessible. Check the game folder. For Xbox use Manage → Files → Browse → Content.");
+            if (Linked(exe))
+                return new(State.Blocked,"Linked game path","Choose the original game folder without directory links or shortcuts.");
+            switch (simulatorFile(exe)) {
+                case Identity.Verified: break;
+                case Identity.PublisherMismatch:
+                    return new(State.Invalid,"Unexpected executable publisher","Check FlightSimulator2024.exe using your store’s file verification tool. Leave Windows permissions unchanged.");
+                case Identity.NoRegistration:
+                    return Unverified("No Xbox package path found","Publisher unavailable. Check that MSFS 2024 is installed for this Windows account. Open Xbox → Manage → Files → Browse.");
+                default:
+                    return Unverified("Xbox folder mismatch","Publisher unavailable. Select the registered MSFS 2024 Content folder from Xbox → Manage → Files → Browse.");
+            }
             if (Directory.Exists(dest) || new FileInfo(dest).LinkTarget!=null)
                 return new(State.Conflict,"Path already in use","An existing version.dll folder or link blocks installation. OpenGlass will leave it untouched.");
             string? installed=null;
@@ -272,7 +309,7 @@ sealed class MsfsSetup
         }
         catch (Exception e) when (FileError(e))
         {
-            return new(State.Blocked,"Unable to check files",e.Message);
+            return new(State.Blocked,"Unable to check files","Check the game folder in your store and try Recheck. Leave Windows permissions unchanged.");
         }
     }
 
@@ -328,7 +365,8 @@ sealed class MsfsSetup
                 return new(State.Blocked,"Check the update before starting MSFS",
                     $"Check version.dll and the backup in this folder, {Path.GetFileName(backup)}. See Module\\README.txt.");
             return new(State.Blocked,update ? "Update blocked" : "Installation blocked",e is UnauthorizedAccessException ?
-                "Windows denied access. Check the installation folder through your store. Leave system permissions and security settings unchanged." : e.Message);
+                "Windows denied access. Check the installation folder through your store. Leave system permissions and security settings unchanged." : e.Message,
+                ShowManualSteps:!update && EmptyDestination(dest));
         }
         finally
         {

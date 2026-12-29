@@ -1,5 +1,12 @@
 # Changelog
 
+## OpenGlass 0.3.5
+
+- Smooth reduced desktop displays while keeping native detail at 1:1 and preserving crop and touch coordinates.
+- Fix Xbox app and Microsoft Store installation path lookup on Windows. Explain verification failures and show manual installation steps when needed.
+- Reduce distracting PAUSED flashes during brief MSFS interruptions. The panel warns after more than three seconds since the last fresh frame. Held frames remain unavailable for input.
+- Keep the 0.3.4 MSFS module and the 0.3.1 X-Plane plugin. The tested app displays 0.3.5-dev.
+
 ## OpenGlass 0.3.4
 
 - Capture two to four eligible MSFS desktop sources independently with the updated DLL. Use **MSFS setup → Update module** with MSFS closed.
