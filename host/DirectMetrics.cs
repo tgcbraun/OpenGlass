@@ -28,7 +28,13 @@ sealed class DirectMetrics(int fps)
     readonly long started=Stopwatch.GetTimestamp();
     readonly Samples copy=new(), gaps=new();
     long first, last, accepted, bytes, published, requests, timeouts, overwritten;
-    int sequence;
+    readonly int[] sequences=new int[1+CaptureChannel.SlotCount];
+    int rateChanges;
+
+    internal void ChangeRate(int rate)
+    {
+        lock(gate) { fps=rate; rateChanges++; }
+    }
 
     internal void Request(bool timedOut)
     {
@@ -37,8 +43,9 @@ sealed class DirectMetrics(int fps)
 
     // Count completed increments even when a selection change discards a slot.
     // A Direct host creates its own zero-initialized mapping.
-    internal void Published(int current)
+    internal void Published(int current,int slot=0)
     {
+        ref int sequence=ref sequences[slot];
         if ((current&1)!=0 || current==sequence) return;
         lock(gate)
         {
@@ -67,7 +74,7 @@ sealed class DirectMetrics(int fps)
 
     internal object Snapshot()
     {
-        lock(gate) return new {fps, intervalMs=1000/fps, elapsedSeconds=Stopwatch.GetElapsedTime(started).TotalSeconds,
+        lock(gate) return new {fps, intervalMs=1000/fps, rateChanges, elapsedSeconds=Stopwatch.GetElapsedTime(started).TotalSeconds,
             requests, timeouts, published, accepted, bytes,
             overwritten=Interlocked.Read(ref overwritten), acceptedPerSecond=Rate(accepted,first,last),
             readAndConvertMs=copy.Summary(), acceptGapMs=gaps.Summary()};

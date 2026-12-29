@@ -1,10 +1,10 @@
-# OpenGlass 0.3.3 · X-Plane 12 guide
+# OpenGlass 0.3.4-multi · X-Plane 12 guide
 
 Windows x64. Start with a parked, powered aircraft. The target environment is X-Plane 12.4.5 with Vulkan and its OpenGL bridge. Keep your usual Zink setting. An unsigned native plugin can affect frame times, hang or crash the simulator. No aircraft compatibility is certified.
 
 ## Updating the app from 0.3.1
 
-Keep the 0.3.1 plugin. This patch changes the Windows app only. Save your profile, exit the old host, extract the new ZIP separately and run OpenGlass.exe. Plugin Admin will still show 0.3.1.
+Keep the 0.3.1 plugin. For X-Plane only the Windows app changes. Save your profile, exit the old host, extract the new ZIP separately and run OpenGlass.exe. Plugin Admin will still show 0.3.1.
 
 ## Upgrade from an earlier plugin
 
@@ -32,12 +32,12 @@ Return to the cockpit. The label should clear and the same panels should resume 
 
 - Select named CL650, ToLiss, Q4XP, E-Jet or Rotate MD-11 sources. The plugin reads only the needed regions into one buffer. Duplicate viewers reuse a region. A browser or desktop viewer of the entire parent sheet requires full capture.
 - For manual 3D panel crops such as LevelUp, set up the rectangles in Edit, then enter **Fly**. Crops transfer together if their combined area is smaller than the sheet and no full view is required. Return to Edit to restore the complete preview. Browser-only manual crops remain local to the browser.
-- Native X-Plane capture targets 30 fps. Right-click the OpenGlass tray icon and choose **X-Plane panel rate** to select a lower target for this session. Use `OpenGlass.exe --xp-fps 20` to set the startup target from 1 to 30. A global `--fps` also applies unless overridden. The FlightFactor remote service, window capture and MSFS Direct keep their previous defaults.
+- Native X-Plane capture targets 30 fps by default. Choose **Settings** on the dashboard or tray to save a plugin rate on this PC. The tray's **X-Plane panel rate** shortcut adjusts only the current session. Use `OpenGlass.exe --xp-fps 20` to set the startup target from 1 to 30. A global `--fps` also applies unless overridden. The plugin rate is independent of FlightFactor remote displays, window capture and MSFS Direct.
 - Compare cockpit frame times while parked with OpenGlass closed, streaming and idle. Compare steady scenes and allow time for aircraft startup. **Save target list** includes the requested rate, whether the last transfer used regions and its byte count. Delivered frames can contain repeated pixels when the add-on updates slowly.
 
 ## FlyJSim Q4XP
 
-Use the 0.3.1 plugin with the 0.3.3 host.
+Use the 0.3.1 plugin with the 0.3.4-multi host.
 
 1. Load a powered Q4XP and face the 3D cockpit. Run **OpenGlass.exe**. The five named sources follow the cockpit from left to right. Choose **Q4XP · Captain PFD** and **Q4XP · Captain MFD** first. Use **+ Add** for **Engine display**, **First officer MFD** and **First officer PFD**.
 2. All five are view only. Change one MFD page in the cockpit and compare both sides. A display switch changes the contents of that position. Reselect after aircraft changes.
@@ -112,7 +112,7 @@ The adapter checks for a 777 ICAO hint and all six display IDs. The 777F (B77L) 
 
 ## ToLiss A330-900
 
-1. Use the 0.3.1 plugin and 0.3.3 host with the ToLiss A330-900 v1.3 (A339). Leave native pop-outs closed. Let the powered cockpit finish loading and any window resizing finish before starting **OpenGlass.exe**.
+1. Use the 0.3.1 plugin and 0.3.4-multi host with the ToLiss A330-900 v1.3 (A339). Leave native pop-outs closed. Let the powered cockpit finish loading and any window resizing finish before starting **OpenGlass.exe**.
 2. Select an existing panel or **+ Add**. Choose **A330-900 · Captain PFD**, **Captain ND**, **First officer PFD**, **First officer ND**, **Upper ECAM** or **Lower ECAM**. These six displays are view only. Check both seats and the ND range against the cockpit before sharing. Recheck after aircraft changes.
 3. The tested layout has six 750 × 750 images at normal display resolution. The host rejects other sizes. The order can change in other versions. The auxiliary sheet alone does not contain these instruments. The aircraft EFBs and MCDUs are outside this test.
 4. If the names are missing, check for **OpenGlass 0.3.1** in Plugin Admin. Confirm the aircraft, return to the cockpit and wait a few seconds. For a local diagnostic, exit the desktop host and launch **Start-ToLiss.cmd**. Look for **OpenGlass A339 bridge** in X-Plane's Log.txt. The trace lists dimensions and formats. It does not record images.
@@ -130,7 +130,7 @@ For the HUD or AviTab, enable **All surfaces** and select **A330-900 · Auxiliar
 
 A319, A321ceo and A321neo detection is experimental. These aircraft have only been tested with simulated panel images. The starting crops use the A320 layout. Please verify them locally before sharing anything.
 
-1. Install the 0.3.1 plugin and 0.3.3 host. Load a powered aircraft in the 3D cockpit with native pop-outs closed. Wait for the variant to finish loading. Check the aircraft code in OpenGlass. Expect **A319**, **A321** or **A21N**. The A321neo can initially report A321.
+1. Install the 0.3.1 plugin and 0.3.4-multi host. Load a powered aircraft in the 3D cockpit with native pop-outs closed. Wait for the variant to finish loading. Check the aircraft code in OpenGlass. Expect **A319**, **A321** or **A21N**. The A321neo can initially report A321.
 2. Select a panel or use **+ Add**. Choose **ToLiss · Captain PFD** and **ToLiss · Captain ND**. Check the full borders and compare the readings with the cockpit. Change only the captain ND range, confirm the first officer ND stays unchanged and restore the range.
 3. Check both PFDs, both NDs, upper and lower ECAM and standby. Confirm a lower ECAM page change. If you use Display Resolution Fallback, repeat after the change. Reselect sources after a variant, aircraft or resolution change. Check the seat before granting LAN access again.
 4. If a crop is off, enable **All surfaces**, choose **ToLiss panel · late lit** and crop that sheet manually. Keep the whole sheet local because it can contain other instruments and tablet information.
@@ -138,7 +138,7 @@ A319, A321ceo and A321neo detection is experimental. These aircraft have only be
 
 ## ToLiss A320 and experimental A340-600
 
-1. Use the 0.3.1 plugin with the 0.3.3 host. Load the powered aircraft in the 3D cockpit with simulator pop-outs closed. Run **OpenGlass.exe**. No other capture app or aircraft modifications are required.
+1. Use the 0.3.1 plugin with the 0.3.4-multi host. Load the powered aircraft in the 3D cockpit with simulator pop-outs closed. Run **OpenGlass.exe**. No other capture app or aircraft modifications are required.
 2. Choose **ToLiss · Captain PFD** and **ToLiss · Captain ND**. Use **+ Add** for upper and lower ECAM, first officer ND and PFD, and standby. The labels describe the normal cockpit positions. Transfers and power state can change the contents. These sources are view only.
 3. While parked, change only the captain ND range. Verify the correct side updates, restore the range and check both ECAM pages. Move and resize a window. Try exterior view for five seconds and return. X-Plane may suspend drawing while outside.
 4. Share a named instrument for a single display. **All surfaces** also lists **ToLiss panel · late lit**. Sharing that full sheet exposes other displays and may include private tablet content. Full panels transfer much more slowly. Earlier gauge layers may be blank.

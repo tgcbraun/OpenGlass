@@ -93,6 +93,18 @@ sealed class GaugePage(int id,Target target,Point point) : IDisposable
 
     internal enum Action { Mark, Hover, Click, Clear, Move, Identify, Remember, Recover }
     internal byte[] Signature => colors;
+    internal string? Instrument { get; private set; }
+
+    internal static string? InstrumentFrom(string data)
+    {
+        if (data.Length>2048) return null;
+        using var doc=JsonDocument.Parse(data);
+        var root=doc.RootElement;
+        if (root.ValueKind!=JsonValueKind.Array || root.GetArrayLength()!=2 ||
+            root[0].ValueKind!=JsonValueKind.String || root[0].GetString() is not {Length:>0 and <=128} name ||
+            root[1].ValueKind!=JsonValueKind.Array || root[1].GetArrayLength()==0) return null;
+        return Placement.Key("MSFS 2024 · "+name,root[1].GetRawText());
+    }
 
     static async Task Connect(ClientWebSocket client,int page,CancellationToken cancel)
     {
@@ -132,6 +144,11 @@ sealed class GaugePage(int id,Target target,Point point) : IDisposable
         string expression=agent.TrimEnd()+"("+args[1..^1]+","+JsonSerializer.Serialize(colors.Select(b=>(int)b).ToArray())+
             ","+JsonSerializer.Serialize(previous?.Select(b=>(int)b).ToArray())+")";
         var number=await Evaluate(socket,++sequence,expression,cancel).ConfigureAwait(false);
+        if (phase==Action.Identify && number.ValueKind==JsonValueKind.String)
+        {
+            Instrument=InstrumentFrom(number.GetString()!);
+            return true;
+        }
         return number.ValueKind==JsonValueKind.Number && number.TryGetInt32(out int ok) && ok==1;
     }
 

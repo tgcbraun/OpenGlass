@@ -102,7 +102,15 @@ async function checkTouch(script,local,role){
 const binary=await readFile(exe);
 const pe=binary.readUInt32LE(0x3c);
 assert.equal(binary.readUInt16LE(pe+24+68),2,"Windows GUI subsystem required for console-free startup");
-const host=spawn(exe,["--offline-test","--headless","--port","19845"],{windowsHide:true});
+const fallback=process.argv[3];
+const options=[];
+if(fallback){
+  const launcher=await readFile(fallback,"utf8");
+  const args=launcher.match(/^start "" "%~dp0OpenGlass\.exe" (--panels --fps 12 --xp-fps 30)$/m);
+  assert(args,"Expected the standard MSFS fallback launcher with the original X-Plane rate");
+  options.push(...args[1].split(" "));
+}
+const host=spawn(exe,["--offline-test","--headless","--port","19845",...options],{windowsHide:true});
 let output="";
 host.stdout.on("data",chunk=>output+=chunk);
 host.stderr.pipe(process.stderr);
@@ -114,13 +122,15 @@ try {
   const auth="?k="+match[1];
   const html=await (await fetch(base)).text();
   assert(html.includes("OpenGlass attitude indicator") && !html.includes("{{OpenGlassIcon}}"));
-  assert(html.includes("OpenGlass 0.3.3") && html.includes("Glass Cockpit DLSS Fix by IFreemz"));
+  assert(html.includes("OpenGlass 0.3.4-multi") && html.includes("Glass Cockpit DLSS Fix by IFreemz"));
   new Function(html.split("<script>")[1].split("</script>")[0]);
   for(const local of [true,false])for(const role of [43,49,0])
     await checkTouch(html.split("<script>")[1].split("</script>")[0],local,role);
   assert.equal((await fetch(base+"/state")).status,401);
   assert.equal((await fetch(base+"/state"+auth,{headers:{Origin:"http://example.invalid"}})).status,403);
   const state=await (await fetch(base+"/state"+auth)).json();
+  assert.equal(state.fps,fallback?12:16,"Shared MSFS capture limit");
+  assert.equal(state.xpFps,30,"Independent X-Plane plugin limit");
   assert.equal(state.simulator,"Waiting for simulator");
   assert(state.local && !state.lan && !state.connected && !state.targets.length && !state.shared.length);
   assert.equal((await fetch(base+"/frame/1"+auth)).status,403);

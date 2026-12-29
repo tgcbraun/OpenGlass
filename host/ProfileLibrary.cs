@@ -75,8 +75,37 @@ sealed class ProfileLibrary(string root)
             .OrderByDescending(e => e.Modified).ThenBy(e => e.Name).ToArray();
     }
 
-    internal PanelTemplate Read(string name, bool archived = false, bool previous = false) =>
-        PanelTemplate.Read(FileFor(name,archived) + (previous ? ".bak" : ""));
+    // Leave schema 1 exports and older apps untouched. Ignore orphaned
+    // bindings if another version edited the layout or a save was interrupted.
+    sealed record Bindings(string Revision,string?[] Keys);
+    static string Revision(string file,PanelTemplate layout) =>
+        Placement.Digest(File.GetLastWriteTimeUtc(file).Ticks+"|"+layout.Encode());
+
+    static void WriteBindings(string file,PanelTemplate layout)
+    {
+        var keys=layout.Placements.Select(p=>p.SourceKey).ToArray();
+        string path=Path.Combine(Path.GetDirectoryName(file)!,"sources.json");
+        if (keys.All(k=>k==null) && !File.Exists(path)) return;
+        PanelFiles.Save(path,JsonSerializer.Serialize(new Bindings(Revision(file,layout),keys)),true);
+    }
+
+    internal PanelTemplate Read(string name, bool archived = false, bool previous = false)
+    {
+        string suffix=previous ? ".bak" : "";
+        var file=FileFor(name,archived)+suffix;
+        var layout=PanelTemplate.Read(file);
+        var path=Path.Combine(Path.GetDirectoryName(file)!,"sources.json")+suffix;
+        try
+        {
+            if (File.Exists(path) && new FileInfo(path).Length<=8192 &&
+                JsonSerializer.Deserialize<Bindings>(File.ReadAllText(path)) is { Keys: { } keys } saved &&
+                keys.Length==layout.Placements.Length && saved.Revision==Revision(file,layout) &&
+                keys.All(k=>k==null || k.Length==128 && k.All(char.IsAsciiHexDigit)))
+                for(int i=0;i<keys.Length;i++) layout.Placements[i]=layout.Placements[i] with { SourceKey=keys[i] };
+        }
+        catch (Exception e) when (FileError(e)) { } // Geometry remains usable.
+        return layout;
+    }
 
     // Save as may target another active profile. Keep the directory's spelling
     // and its aircraft links. Import, rename and recovery remain create-only.
@@ -102,6 +131,7 @@ sealed class ProfileLibrary(string root)
         try
         {
             PanelFiles.Save(Path.Combine(temp,"layout.json"),json);
+            WriteBindings(Path.Combine(temp,"layout.json"),layout);
             if (Directory.Exists(folder)) throw new IOException("That profile already exists. Choose another name.");
             Directory.Move(temp,folder);
             return name;
@@ -111,6 +141,7 @@ sealed class ProfileLibrary(string root)
             if (Directory.Exists(temp))
             {
                 File.Delete(Path.Combine(temp,"layout.json"));
+                File.Delete(Path.Combine(temp,"sources.json"));
                 Directory.Delete(temp);
             }
         }
@@ -121,6 +152,7 @@ sealed class ProfileLibrary(string root)
         var file = FileFor(name);
         if (!File.Exists(file)) throw new IOException("Profile no longer exists. Use Save as to create a copy.");
         PanelFiles.Save(file,layout.Encode(),true);
+        WriteBindings(file,layout);
     }
 
     internal string Move(string name, string newName, bool fromArchive, bool toArchive)

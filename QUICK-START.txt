@@ -1,4 +1,4 @@
-OpenGlass 0.3.3     /     Windows x64     /     Free for flight simulation
+OpenGlass 0.3.4-multi     /     Windows x64     /     Free for flight simulation
 =========================================================================
 
 Extract the entire ZIP into its own folder outside both simulators.
@@ -6,20 +6,25 @@ Keep the files together. OpenGlass.exe includes the .NET runtime.
 Use one host and one active simulator. There is no simulator picker.
 If you are upgrading, save your profile and exit the old host from the tray.
 
-Updating from 0.3.1 or 0.3.2? Start the extracted 0.3.3 app. Keep your working
-MSFS DLL and XP12 plugin. No simulator restart is needed for this patch.
+Updating from 0.3.1 through 0.3.3? Close MSFS. Start the extracted app.
+Use MSFS setup > Update module, then Recheck. Keep your XP12 plugin.
 If you use optional MSFS startup, update its path with MSFS closed later.
-For rollback, exit the app and reopen your previous extracted version.
+To roll back, close MSFS, exit the app and update from your previous app.
 
-For faster MSFS panel updates, exit OpenGlass and run Start-MSFS-16.cmd.
-The limit is shared across sources. If you see stutters, exit and restart
-with OpenGlass.exe for the standard setting.
+In Settings start with Balanced (16 FPS). The updated MSFS DLL supports
+independent capture for two to four desktop sources up to 1,048,576
+pixels each. Larger displays and older DLLs share a limit. Experimental
+(24) and session-only Insane (30) increase load. Try Lower load (12
+shared) if you notice stutters. Actual delivery depends on the simulator.
+X-Plane plugin panels default to 30 FPS. Apply takes effect immediately.
+Choose Restore defaults and Apply to reset both.
 
 MSFS 2024 first installation
 ----------------------------
 1. Close MSFS. Launch OpenGlass.exe and select MSFS setup.
-2. Check the folder containing FlightSimulator2024.exe. For Xbox app or
-   Microsoft Store, use Browse if needed. The game is often under Content.
+2. Check the folder containing FlightSimulator2024.exe. Choose Select folder
+   or paste the folder or executable path and press Enter. For Xbox or
+   Microsoft Store, select the game's Content folder or its parent.
 3. Choose Install module or, for a recognized earlier build, Update module.
    Already up to date? Skip this step. Setup copies OpenGlass.Capture.dll
    as version.dll next to the game executable. An update keeps a .bak file.
@@ -63,7 +68,9 @@ Your first layout
 4. In Profiles, choose Auto-load for the detected aircraft to open an
    existing layout next time. The first new profile saved for a detected
    aircraft becomes its default. You can uncheck or change it in Profiles.
-5. Choose each source and verify the full preview and seat. A matching
+5. Save older profiles again after assigning displays. Hover over the
+   profile name to check the match count. Unique named displays can
+   reconnect locally. Verify each seat and select missing sources. A matching
    image size restores the crop automatically. Reset shows the full image.
 6. PAUSED means the last picture is frozen. Touch is disabled. MSFS can
    replace an instrument texture during a camera change. Leave the panel

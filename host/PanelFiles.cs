@@ -32,12 +32,14 @@ sealed class TargetHistory
         return JsonSerializer.Serialize(new {
             source.Simulator, source.Aircraft, source.Diagnostics, source.Passes, source.Frames, source.ToLissLayers, source.Connected, source.Known, source.Recent, targets,
             xpFps=native?.Rate, readbackBytes=native?.LastBytes, regionCapture=native?.LastPacked,
+            msfsFps=(source as TextureSource)?.DirectRate,
+            multiAvailable=(source as TextureSource)?.Direct.MultiAvailable,
             directMetrics=(source as TextureSource)?.Metrics?.Snapshot(),
             directWindows=windows?.Select((w,index)=>new {window=index+1,id=w.Feed?.Target.Id,w.Flying,
                 paints=w.Metrics?.Snapshot()}).Where(w=>w.paints!=null),
             directFeeds=feeds?.Where(f=>!f.Target.XPlane).Select(f=>new {
                 f.Target.Id, f.Users, f.Missing, f.Omissions, f.Replacements, f.CaptureCounts,
-                pageVerified=f.Identity!=null,
+                pageVerified=f.Identity!=null, namedInstrument=f.Identity?.Instrument!=null,
                 frameAgeMs=f.LastFrame==0 ? (long?)null : Math.Max(0,now-f.LastFrame)
             }),
             history = observed.Values.OrderByDescending(item => item.First).Select(item => new {
@@ -78,7 +80,17 @@ static class PanelFiles
 // within one template. Profile names and local preferences stay outside the file.
 sealed record Placement(int[] DesktopPx, int[] RectPx, int[] NativePx, int[] CropPx, string Fit, int Group, string? Label = null)
 {
-    public static Placement Capture(PanelWindow panel, int group)
+    // Private to this PC. Only digests go to the local profile sidecar.
+    internal string? SourceKey { get; init; }
+    internal static string Digest(string value) => Convert.ToHexString(
+        System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(value)));
+    internal static string Key(string aircraft,string name) => Digest(aircraft)+Digest(name);
+    internal static string? XPlaneKey(string aircraft,Target target) =>
+        aircraft.StartsWith("X-Plane 12 · ",StringComparison.Ordinal) && target.XPlane &&
+        !target.UnnamedWindow && !InstrumentWindows.IsWindowId(target.Id) && target.Hint.Length>0
+        ? Key(aircraft,target.Hint) : null;
+
+    public static Placement Capture(PanelWindow panel, int group,string aircraft="")
     {
         var desktop = Screen.FromControl(panel).Bounds;
         var rect = panel.Bounds;
@@ -87,7 +99,10 @@ sealed record Placement(int[] DesktopPx, int[] RectPx, int[] NativePx, int[] Cro
         return new([desktop.X, desktop.Y, desktop.Width, desktop.Height],
             [rect.X-desktop.X, rect.Y-desktop.Y, rect.Width, rect.Height],
             saved?.NativePx ?? [panel.Native.Width,panel.Native.Height], [crop.X,crop.Y,crop.Width,crop.Height],
-            panel.Stretch ? "stretch" : "contain", group, panel.Label);
+            panel.Stretch ? "stretch" : "contain", group, panel.Label) {
+                SourceKey=panel.Feed is { } feed ?
+                    (feed.Target.XPlane ? XPlaneKey(aircraft,feed.Target) : feed.Identity?.Instrument) : saved?.SourceKey
+            };
     }
 
     internal Rectangle Crop => new(CropPx[0], CropPx[1], CropPx[2], CropPx[3]);
@@ -114,14 +129,14 @@ sealed record Placement(int[] DesktopPx, int[] RectPx, int[] NativePx, int[] Cro
 
 sealed record PanelTemplate(int SchemaVersion, Placement[] Placements)
 {
-    public static PanelTemplate Capture(IEnumerable<PanelWindow> panels)
+    public static PanelTemplate Capture(IEnumerable<PanelWindow> panels,string aircraft="")
     {
         var groups = new Dictionary<object,int>();
         return new(1, panels.Select(panel =>
         {
             object alias = (object?)panel.Feed ?? (object?)panel.Template?.Group ?? panel;
             if (!groups.TryGetValue(alias, out int group)) groups.Add(alias, group = groups.Count + 1);
-            return Placement.Capture(panel, group);
+            return Placement.Capture(panel, group,aircraft);
         }).ToArray());
     }
 

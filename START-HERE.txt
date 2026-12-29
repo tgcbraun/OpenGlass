@@ -1,23 +1,37 @@
-OpenGlass 0.3.3
+OpenGlass 0.3.4-multi
 Cockpit displays for MSFS 2024 and experimental X-Plane 12 on Windows x64
 
 OpenGlass shows the aircraft's own instrument images on other monitors or in
 a browser. The E-Jet MFD and 777 checklist accept taps. Check it parked before using
 your layout. This experimental software is for simulation only.
 
-UPDATING FROM 0.3.1 OR 0.3.2
+UPDATING FROM 0.3.1 THROUGH 0.3.3
 
 Save your profile and exit OpenGlass from the tray. Extract the complete
-0.3.3 ZIP to a new folder and run OpenGlass.exe. Keep the 0.3.1 MSFS DLL
-and XP12 plugin. This app update needs no simulator restart. Reopen browser
-viewers from the new app. For rollback, exit and launch the old copy.
+0.3.4-multi ZIP to a new folder and run OpenGlass.exe. With MSFS fully
+closed, use MSFS setup > Update module for independent capture. Recheck
+for an exact match before starting MSFS. Keep the 0.3.1 XP12 plugin.
+For rollback, close MSFS, exit OpenGlass, then use the previous app's
+MSFS setup > Update module to restore its bundled DLL.
 If you use optional MSFS startup, update its path with MSFS closed later.
 
-OPTIONAL FASTER MSFS UPDATES
+SETTINGS
 
-Exit OpenGlass from the tray and run Start-MSFS-16.cmd for a higher shared
-capture limit. If the simulator stutters, exit and restart with OpenGlass.exe
-to restore the standard limit. X-Plane settings stay the same.
+Open Settings on the dashboard or tray. With the new MSFS module, two to
+four desktop sources up to 1,048,576 pixels each can capture independently.
+Duplicate crops share one frame. Larger sheets, browser-only sources and
+older DLLs share a capture limit. Five or more small sources also share.
+  Lower load     12 FPS   Original shared mode for lower GPU and CPU load.
+  Balanced       16 FPS   Default. Start here with four small displays.
+  Experimental   24 FPS   Test parked. Check for stutters and slower frames.
+  Insane         30 FPS   Session only. Try Lower load if stutters occur.
+X-Plane plugin panels have an independent limit of 30 FPS by default.
+These are targets. Bandwidth, simulator and aircraft updates can limit
+delivery. Apply changes immediately. Only Insane is temporary.
+Choose Restore defaults, then Apply to reset both. Cancel discards edits.
+Start-MSFS-12.cmd and Start-MSFS-16.cmd override your saved limits for
+one launch and set the X-Plane plugin to 30 FPS. OpenGlass.exe uses the
+saved values. No simulator restart is needed to change these settings.
 
 ONE HOST FOR BOTH SIMULATORS
 
@@ -136,7 +150,7 @@ blocks local clicks. The 300ER has not been tested with a live aircraft.
 2. Pick 777 Captain outboard for the PFD and Captain inboard for the ND.
    Verify each display against the cockpit. Add panels for the two center
    displays, first officer and EFB 1 and 2. The 777 has eight named sources.
-3. Use Save as to keep your layout. Reselect sources after loading it.
+3. Use Save as to keep your layout. Check restored displays and seats.
    Hosts before RC 4.4 support six placements. Keep older profiles separately.
 4. No 777 entries? Check the aircraft's Remote Devices service. OpenGlass
    uses local display port 18390 by default. See X-Plane/GUIDE.md.
@@ -146,7 +160,7 @@ LevelUp 737 users can continue with 3D panel lit and duplicate crops.
 
 ToLiss A319 and A321ceo/neo (experimental, offline tests only)
 
-1. Use the 0.3.1 plugin with the 0.3.3 host. Load the powered 3D cockpit
+1. Use the 0.3.1 plugin with the 0.3.4-multi host. Load the powered 3D cockpit
    with pop-outs closed. Wait for the A319, A321 or A21N code to settle.
 2. Select a panel or use + Add. Choose the ToLiss captain PFD and ND.
    The seven named views use the A320 crops. Verify each seat and edge.
@@ -155,7 +169,7 @@ ToLiss A319 and A321ceo/neo (experimental, offline tests only)
 
 ToLiss A330-900 v1.3 (experimental)
 
-1. Use the 0.3.1 plugin and 0.3.3 host at normal resolution. Let the
+1. Use the 0.3.1 plugin and 0.3.4-multi host at normal resolution. Let the
    3D cockpit finish loading before starting OpenGlass. Leave pop-outs closed.
 2. Select a panel or use + Add. Choose A330-900 Captain PFD, Captain ND,
    First officer PFD or ND, Upper ECAM or Lower ECAM. All six are view only.
@@ -211,9 +225,9 @@ system files. You do not need ReShade or a Community package.
 1. Extract the complete ZIP to an ordinary folder outside MSFS. The
    Windows app includes the .NET runtime. Keep its files together.
 2. Close MSFS completely. Run OpenGlass.exe and choose MSFS setup in the
-   dashboard or tray. Check the detected folder. To select a different
-   installation, use Browse and select FlightSimulator2024.exe on a local
-   fixed drive. A valid selection is remembered on this PC.
+   dashboard or tray. Check the detected folder. Choose Select folder
+   or paste the folder or FlightSimulator2024.exe path and press Enter.
+   A verified selection on a local fixed drive is remembered on this PC.
 3. If you see Up to date, skip to step 5. For a different OpenGlass
    build, follow the optional update instructions above.
    If another version.dll or Glass Cockpit DLSS Fix is present, stop and
@@ -233,8 +247,9 @@ system files. You do not need ReShade or a Community package.
 Xbox app / Microsoft Store for Windows
 OpenGlass checks registered game locations and Xbox libraries on local
 fixed drives. If needed, use Manage > Files > Browse in the Xbox app.
-Select FlightSimulator2024.exe in the game's Content folder. Leave
-WindowsApps alone. Do not change permissions to force an installation.
+In OpenGlass choose Select folder and select Content or its parent.
+You can also use Copy as path in Explorer, then Paste in MSFS setup.
+Leave WindowsApps alone. Do not change permissions to force installation.
 
 AUTOMATIC MSFS TOUCH (EXPERIMENTAL)
 
@@ -323,7 +338,12 @@ Different liveries may report different titles. Some add-ons share a code.
 The layout opens in Edit on a fresh start. An active layout or unsaved
 changes can block recall. If detection is unavailable, use Load manually.
 
-After loading a profile, select each source again. Group IDs such as G1 identify
+On this PC, save again after assigning older profiles. Hover over the
+profile name to check how many displays are ready to save. MSFS needs a
+unique instrument declaration and a fresh pixel match. Named X-Plane
+devices must be unique. Check each seat and enable touch manually when
+needed. Pick remaining sources yourself. Portable exports omit matches.
+Group IDs such as G1 identify
 windows that shared an image. Verify the whole image and seat before using
 Restore group. This applies the selected source and saved crops together.
 Matching native dimensions apply the saved crop on source selection.
@@ -383,8 +403,8 @@ TROUBLESHOOTING AND REMOVAL
 - For X-Plane, right-click the tray icon and choose X-Plane panel rate.
   The default is 30 fps. Lower it if simulator frame times rise. For a
   manual 3D panel crop use Fly. Full 4K panels remain near 3 fps.
-- Other capture paths default to 12 fps. Try fewer
-  sources or multiple crops of one atlas. Delivered fps is not simulator fps.
+- MSFS defaults to Balanced. Try Lower load, fewer sources or
+  multiple crops of one atlas. Delivered fps is separate from simulator fps.
 - Closing the controller hides it. Stop panels releases desktop feeds only.
   Double-click the tray icon to return. Exit in the dashboard or Exit host
   in the tray stops OpenGlass. Keep private links out of screenshots.

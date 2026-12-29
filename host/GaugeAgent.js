@@ -11,6 +11,41 @@
     function remove() {
         if (mark && mark.parentNode) mark.parentNode.removeChild(mark);
     }
+    // Only instrument declarations can identify a page across flights.
+    // Never use a document number, DOM order, pixels, or a generated element ID.
+    function instrument() {
+        try {
+            var title = SimVar.GetSimVarValue("TITLE", "string").trim();
+            if (!title || title.length > 128) return 1;
+            var nodes = document.querySelectorAll("wasm-sim-canvas, [instrument-url], [gauge-name], [wasm-gauge], [url]");
+            var parts = [];
+            if (typeof BaseInstrument !== "undefined" && document.body.getElementsByTagName) {
+                var all = document.body.getElementsByTagName("*");
+                for (var j = 0; j < all.length && j < 8192; j++) {
+                    if (!(all[j] instanceof BaseInstrument)) continue;
+                    var declared = all[j].instrumentIdentifier || all[j].templateID;
+                    if (typeof declared === "string" && declared.trim())
+                        parts.push(["instrument", declared.trim(), Number(all[j].instrumentIndex) || 0]);
+                }
+            }
+            for (var n = 0; n < nodes.length && n < 64; n++) {
+                var node = nodes[n];
+                var wasm = node.tagName === "WASM-SIM-CANVAS";
+                var value = node.getAttribute("instrument-url") || node.getAttribute("gauge-name") ||
+                    node.getAttribute("wasm-gauge") || (wasm && (node.getAttribute("gauge") ||
+                    node.getAttribute("name") || node.gaugeName)) || node.getAttribute("url");
+                if (typeof value !== "string" || !value.trim() || value.length > 512) continue;
+                if (!wasm && !node.hasAttribute("instrument-url") && !node.hasAttribute("gauge-name") &&
+                    !node.hasAttribute("wasm-gauge") && !/\.html?(\?|$)/i.test(value)) continue;
+                parts.push([node.tagName, value.trim()]);
+            }
+            if (parts.length && nodes.length <= 64) {
+                var result = JSON.stringify([title, parts.sort()]);
+                if (result.length <= 2048) return result;
+            }
+        } catch (_) {}
+        return 1; // Regular in-session recovery still works without a name.
+    }
     // OpenGlass 0.3.2. A verified desktop source can follow a replacement
     // GPU texture only in this same document, with its original canvases.
     // One in-memory nonce per page. Never store it in a profile or viewer.
@@ -50,7 +85,7 @@
             else remove();
         }, 1850);
         document.body.appendChild(mark);
-        return 1;
+        return phase === 5 ? instrument() : 1;
     }
     if (!mark) return 0;
     if (phase === 3) { remove(); return 1; }

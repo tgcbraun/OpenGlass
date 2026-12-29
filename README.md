@@ -13,16 +13,16 @@ Put your aircraft’s own cockpit displays on extra monitors, a tablet or a phon
 3. Load a powered aircraft and select a source in OpenGlass. Check the instrument and seat in the full preview. Drag a rectangle around the instrument and move its window to another display.
 4. If one image contains several instruments, use **Duplicate** and give each window its own crop. **Save as** keeps the layout. **Fly** hides the editor. Use **Ctrl+Alt+F9** to return to Edit with the default shortcut.
 
-**Upgrading from 0.3.1 or 0.3.2?** Exit OpenGlass and run the new app from a fresh extraction. Keep the existing MSFS module or X-Plane plugin. No simulator restart is needed. If you moved the app and use optional MSFS startup, update its path later with MSFS closed.
+**Upgrading to 0.3.4?** Extract the ZIP to a new folder and exit your previous OpenGlass app. With MSFS closed, run the new **OpenGlass.exe** and choose **MSFS setup → Update module → Recheck**. Update the optional startup path if needed. Keep your existing X-Plane 12 plugin. The app shows **0.3.4-multi**, the tested build shipped in v0.3.4.
 
-## What’s new in 0.3.3
+## What’s new in 0.3.4
 
-MSFS 2024 desktop panels now copy images more efficiently and refresh as frames arrive. For a higher shared capture limit, exit OpenGlass and run **Start-MSFS-16.cmd**. In a two-panel PMDG 777 test, that setting delivered about **50% more frames per second per panel** than the standard setting on the same build. Simulator FPS was not measured. If you notice stutters, restart with **OpenGlass.exe** for the standard limit.
+The updated MSFS module can capture two to four desktop sources independently, up to 1,048,576 pixels each. **Balanced** targets 16 FPS per eligible source. Larger sheets still share a limit. Change rates in **Settings** while flying. Try **Lower load** if you notice stutters. MSFS setup also accepts a folder or pasted path for Xbox app and Microsoft Store installations.
 
 ## Profiles and recovery
 
 - **MSFS feed recovery.** Desktop panels keep their crops during temporary interruptions. If MSFS replaces a texture, OpenGlass checks for the same instrument before switching. A frozen display is marked **PAUSED** and touch is disabled until fresh frames return. If the instrument page has been replaced, select the source manually and check the seat.
-- **Aircraft profiles.** Open a preferred layout automatically for a detected aircraft. Select each source again to verify the seat. A matching image size restores the crop.
+- **Aircraft profiles.** Re-save an existing profile after assigning your displays. Hover over the profile name to check how many displays can be matched on this PC. OpenGlass can reconnect uniquely identified instruments and restore their crops in Edit. Verify every seat and select any remaining sources manually.
 - **Profile replacement.** Choose an existing profile in **Save as** and confirm. **Profiles → Previous** recovers the prior save.
 
 ## Tablet viewing and touch

@@ -10,6 +10,67 @@ sealed partial class PanelController
     int titleSession;
     long nextTitle;
     Task<string>? title;
+    readonly Dictionary<string,(int Attempts,long After)> retries=[];
+    string restoring="";
+
+    // Resolving a profile is local to the editor. A fresh, short-lived
+    // challenge must complete before we subscribe to a new MSFS surface.
+    internal void RestoreSources(long now)
+    {
+        if (modal || flying || targets.DroppedDown) return;
+        if (!source.Connected || activeProfile==null || aircraftKey.Length==0)
+        {
+            broker.Lookup=null;
+            restoring="";
+            return;
+        }
+        if (restoring!=aircraftKey) { retries.Clear(); broker.Lookup=null; restoring=aircraftKey; }
+        var catalog=source.Targets;
+        var job=broker.Lookup;
+        if (job!=null && (now>=job.Until || source is not TextureSource { LiveDirect:true } sim ||
+            sim.Session!=job.Session)) broker.Lookup=job=null;
+        var waiting=Windows.Where(w=>w.Feed==null && w.Template?.SourceKey!=null).ToArray();
+        if (waiting.Length==0) { broker.Lookup=null; return; }
+        var prefix=Placement.Digest(aircraftKey);
+        foreach (var group in waiting.GroupBy(w=>w.Template!.SourceKey!))
+        {
+            if (!group.Key.StartsWith(prefix,StringComparison.Ordinal)) continue;
+            var size=group.First().Template!.NativePx;
+            bool Fits(Target t) => t.Width==size[0] && t.Height==size[1];
+            Target? match=null;
+            DirectRecovery.Identity? proof=null;
+            if (source.Simulator=="X-Plane 12")
+            {
+                var hits=catalog.Where(t=>Fits(t) && Placement.XPlaneKey(aircraftKey,t)==group.Key).Take(2).ToArray();
+                if (hits.Length==1) match=hits[0];
+            }
+            else if (source is TextureSource { LiveDirect:true } live)
+            {
+                if (job==null && catalog.Any(Fits))
+                {
+                    var retry=retries.GetValueOrDefault(group.Key);
+                    if (retry.Attempts>=3 || now<retry.After) continue;
+                    retries[group.Key]=(retry.Attempts+1,now+12000);
+                    broker.Lookup=job=new(group.Key,live.Session,new(size[0],size[1]),now+3800);
+                }
+                if (job?.Key!=group.Key || job.Result is not { } found) continue;
+                broker.Lookup=job=null;
+                if (found.Identity.Instrument!=group.Key) continue;
+                match=catalog.FirstOrDefault(t=>Fits(t) && found.Target.Continues(t));
+                proof=found.Identity;
+            }
+            if (match==null || broker.Active.Any(f=>f.Matches(match))) continue;
+            foreach (var panel in group)
+            {
+                if (panel.Feed!=null || panel.Template?.Fits(new(match.Width,match.Height))!=true) continue;
+                panel.Bind(match);
+                panel.ControlsForMfd=null;
+                if (proof!=null) panel.Feed!.Identity=proof;
+                panel.RaisePanel(pin.Checked);
+            }
+            Inspect();
+        }
+    }
 
     void CheckAircraft(long now)
     {
@@ -83,6 +144,10 @@ sealed partial class PanelController
         bool changed = Changed;
         layoutName.Text = (changed ? "• " : "") + (activeProfile ?? "New layout");
         layoutName.ForeColor = changed ? Amber : Muted;
+        int ready=Windows.Count(w=>w.Feed is { } f && (f.Identity?.Instrument!=null ||
+            Placement.XPlaneKey(aircraftKey,f.Target)!=null));
+        if (Windows.Any(w=>w.Feed!=null))
+            tips.SetToolTip(layoutName,$"{ready} of {Windows.Count()} panels have a display match ready to save. Unnamed displays need manual selection.");
         update.Enabled = Windows.Any() && (changed || activeProfile == null);
     }
 
@@ -111,6 +176,8 @@ sealed partial class PanelController
     internal void RememberProfile(string name, PanelTemplate layout)
     {
         activeProfile = name;
+        broker.Lookup=null;
+        retries.Clear();
         autoLoaded=false;
         int i = 0;
         foreach (var panel in Windows) panel.Template = layout.Placements[i++];
@@ -126,7 +193,7 @@ sealed partial class PanelController
         var requested = AskName(this,"Save profile as",activeProfile == null ? "" : activeProfile,
             profiles.List().Select(p=>p.Name).ToArray());
         if (requested == null) return false;
-        var layout = PanelTemplate.Capture(Windows);
+        var layout = PanelTemplate.Capture(Windows,aircraftKey);
         var name=profiles.SaveAs(requested,layout,existing=>MessageBox.Show(this,
             $"Replace “{existing}” with the current layout?\n\nProfiles → Previous can recover its last save.",
             "OpenGlass · Replace profile",MessageBoxButtons.YesNo,MessageBoxIcon.Question,
@@ -143,7 +210,7 @@ sealed partial class PanelController
         if (!Changed) return true;
         return Prompt(() =>
         {
-            var layout = PanelTemplate.Capture(Windows);
+            var layout = PanelTemplate.Capture(Windows,aircraftKey);
             profiles.Update(activeProfile,layout);
             RememberProfile(activeProfile,layout);
             return true;
@@ -297,7 +364,7 @@ sealed partial class PanelController
                             (p.NativePx[0]>0 ? $"Crop {p.CropPx[2]} × {p.CropPx[3]}" : "No crop yet")));
                     note.Text = archived.Checked ? "Restore this profile to make it available for loading." :
                         (missing == 0 ? "" : $"Returning to main display: {missing}\n") +
-                        "Select each source and verify the seat. Matching crops apply automatically.";
+                        $"{items.Count(p=>p.SourceKey!=null)} saved display matches. Check seats and choose any missing sources.";
                     valid = true;
                 }
                 catch (Exception e) when (ProfileLibrary.FileError(e))

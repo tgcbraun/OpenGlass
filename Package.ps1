@@ -16,7 +16,7 @@ try {
         throw 'Graphics build changed. Publish the matching desktop host before packaging.'
     }
     $version = (Get-Item -LiteralPath $exe).VersionInfo.ProductVersion.Split('+')[0]
-    if ($version -ne '0.3.3') { throw "Unexpected host version $version" }
+    if ($version -ne '0.3.4-multi') { throw "Unexpected host version $version" }
     $name = Join-Path $PWD "OpenGlass-$version-win-x64.zip"
     $entries = [ordered]@{'OpenGlass.exe'=$exe; $modulePath=$module
         'Module/README.txt'='docs/MSFS-MODULE.txt'
@@ -31,7 +31,7 @@ try {
     # Repack from either the checkout or the included Source directory.
     $root = if (Test-Path -LiteralPath 'LICENSE') { '.' } else { '..' }
     foreach ($item in 'AIRCRAFT.txt','QUICK-START.txt') { $entries[$item]=Join-Path $root $item }
-    foreach ($item in 'Start-Panels.cmd','Start-MSFS-16.cmd','Start-Browser.cmd','Start-LAN.cmd','Start-XP-Timing.cmd','Start-ToLiss.cmd','LICENSE','NOTICE.md','THIRD_PARTY_NOTICES.md','START-HERE.txt') {
+    foreach ($item in 'Start-Panels.cmd','Start-MSFS-12.cmd','Start-MSFS-16.cmd','Start-Browser.cmd','Start-LAN.cmd','Start-XP-Timing.cmd','Start-ToLiss.cmd','LICENSE','NOTICE.md','THIRD_PARTY_NOTICES.md','START-HERE.txt') {
         $entries[$item] = Join-Path $root $item
     }
     foreach ($item in Get-Content -LiteralPath SourceFiles.txt) {

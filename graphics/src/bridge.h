@@ -11,6 +11,7 @@
 #include <unordered_map>
 #include <mutex>
 #include <atomic>
+#include <chrono>
 
 using Microsoft::WRL::ComPtr;
 using u32 = uint32_t;
@@ -20,15 +21,31 @@ constexpr wchar_t FixtureChannel[] = L"Local\\PanelRelayDirect_v2_WARP";
 constexpr u32 MaxPixels = 4096 * 2048;
 
 struct Item { u32 id, width, height, format, changes; };
+// OpenGlass 0.3.4: retain the original mapping prefix, including its full
+// pixel buffer. Four independent, bounded readbacks require both peers.
+constexpr LONG MultiProtocol = 0x4f470401;
+constexpr int MultiCount = 4;
+constexpr u32 MultiPixels = 1024*1024;
+struct FrameHeader { volatile LONG seq; LONG id, width, height, format; };
+struct Subscription {
+    volatile LONG ticket, request, rate;
+    LONG publishedTicket;
+    FrameHeader frame;
+};
 struct Shared {
     volatile LONG request, interval, heartbeat, version; // host writes
-    volatile LONG catalogSeq, count, pluginTick, frameSeq;
-    LONG frameId, width, height, format;
+    volatile LONG catalogSeq, count, pluginTick;
+    FrameHeader frame;
     Item items[192];
     LONG knownTargets, recentTargets;
-    char padding[4096-56-192*sizeof(Item)];
+    volatile LONG hostProtocol, moduleProtocol;
+    Subscription slots[MultiCount];
+    char padding[4096-3904-MultiCount*sizeof(Subscription)];
     BYTE pixels[MaxPixels*4];
 };
+struct ExtendedShared { Shared base; BYTE pixels[MultiCount][MultiPixels*4]; };
+static_assert(sizeof(Subscription)==36 && offsetof(Shared,slots)==3904);
+static_assert(offsetof(Shared,frame)==28 && sizeof(Shared)==4096+MaxPixels*4);
 static_assert(offsetof(Shared, pixels) == 4096);
 
 inline bool supported(u32 format) {
@@ -38,15 +55,14 @@ inline bool supported(u32 format) {
 
 struct Target { Item item; DWORD updated = 0; };
 
-// One outstanding copy. Never wait for the GPU in an application callback.
-class Bridge {
-    std::mutex gate;
-    std::unordered_map<u64, Target> targets;
+// At most one outstanding copy per slot. Each has its own fence because
+// targets can be submitted on different command lists and queues.
+struct Readback {
     std::atomic<void*> recording = nullptr;
-    std::atomic_bool watching = false;
-    Shared* view = nullptr;
-    DWORD lastOpen = 0, lastCatalog = 0, lastCopy = 0;
-    u32 serial = 0;
+    DWORD lastCopy = 0;
+    LONG ticket = 0;
+    using Clock = std::chrono::steady_clock;
+    Clock::time_point due{};
     ComPtr<ID3D12Resource> staging;
     ComPtr<ID3D12Fence> fence;
     u64 issued = 0;
@@ -54,26 +70,22 @@ class Bridge {
     Item captured{};
     D3D12_PLACED_SUBRESOURCE_FOOTPRINT layout{};
 
-    void disconnect() {
-        watching = false;
-        if (view) UnmapViewOfFile(view);
-        view = nullptr;
-    }
-    void publish() {
-        if (!pending || fence->GetCompletedValue() != issued) return;
+    void publish(FrameHeader& frame, BYTE* pixels, LONG request, Subscription* slot=nullptr) {
+        if (!pending || !issued || fence->GetCompletedValue() != issued) return;
         pending = false;
-        if (!view || view->request != (LONG)captured.id) return;
+        if (!pixels || !request || request != LONG(captured.id) || (slot && slot->ticket!=ticket)) return;
         BYTE* data = nullptr;
         if (FAILED(staging->Map(0, nullptr, (void**)&data))) return;
-        InterlockedIncrement(&view->frameSeq);
-        view->frameId = captured.id;
-        view->width = captured.width;
-        view->height = captured.height;
-        view->format = captured.format & 255;
+        InterlockedIncrement(&frame.seq);
+        if (slot) slot->publishedTicket=ticket;
+        frame.id = captured.id;
+        frame.width = captured.width;
+        frame.height = captured.height;
+        frame.format = captured.format & 255;
         const size_t row = captured.width * 4;
         for (u32 y = 0; y < captured.height; ++y)
-            memcpy(view->pixels + y*row, data + y*layout.Footprint.RowPitch, row);
-        InterlockedIncrement(&view->frameSeq);
+            memcpy(pixels + y*row, data + y*layout.Footprint.RowPitch, row);
+        InterlockedIncrement(&frame.seq);
         D3D12_RANGE noWrites{};
         staging->Unmap(0, &noWrites);
     }
@@ -98,6 +110,25 @@ class Bridge {
         D3D12_HEAP_PROPERTIES heap{D3D12_HEAP_TYPE_READBACK};
         return SUCCEEDED(device->CreateCommittedResource(&heap,D3D12_HEAP_FLAG_NONE,&buffer,
             D3D12_RESOURCE_STATE_COPY_DEST,nullptr,IID_PPV_ARGS(&staging)));
+    }
+};
+
+class Bridge {
+    std::mutex gate;
+    std::unordered_map<u64, Target> targets;
+    std::atomic_bool watching = false;
+    Shared* view = nullptr;
+    ExtendedShared* extended = nullptr;
+    DWORD lastOpen = 0, lastCatalog = 0;
+    u32 serial = 0;
+    Readback transfers[1+MultiCount];
+
+    void disconnect() {
+        watching=false;
+        for (auto& r : transfers) r.captured.id=0; // drain old work without publishing to another host
+        if (view) UnmapViewOfFile(view);
+        view=nullptr;
+        extended=nullptr;
     }
 public:
     void add(u64 handle,u32 w,u32 h,u32 fmt,u32 levels) {
@@ -128,23 +159,51 @@ public:
         DWORD now = GetTickCount();
         target.updated = now;
         ++target.item.changes;
-        if (recording || pending || view->request != LONG(target.item.id) ||
-            now-lastCopy < std::clamp<DWORD>(view->interval,33,1000) ||
-            list->GetType() != D3D12_COMMAND_LIST_TYPE_DIRECT) return;
-        captured = target.item;
+        Readback* selected=nullptr;
+        LONG ticket=0, rate=0;
+        if (extended && target.item.width*target.item.height<=MultiPixels) {
+            for (int i=0;i<MultiCount;i++) {
+                auto& slot=view->slots[i];
+                LONG seq=slot.ticket;
+                if (!seq || (seq&1) || slot.request!=LONG(target.item.id)) continue;
+                rate=slot.rate;
+                if (seq!=slot.ticket || rate<1 || rate>30) continue;
+                selected=&transfers[i+1];
+                ticket=seq;
+                break;
+            }
+        }
+        if (!selected) {
+            if (view->request!=LONG(target.item.id)) return;
+            selected=&transfers[0];
+        }
+        auto& r=*selected;
+        if (r.recording || r.pending || list->GetType()!=D3D12_COMMAND_LIST_TYPE_DIRECT) return;
+        auto next=r.due;
+        if (ticket) {
+            // Preserve cadence across irregular render ticks. Never accumulate
+            // a backlog or schedule more than one copy of this source per tick.
+            const auto time=Readback::Clock::now();
+            if (ticket==r.ticket && time<r.due) return;
+            const auto period=std::chrono::microseconds(1000000/rate);
+            next=(ticket!=r.ticket || time-r.due>=period ? time : r.due)+period;
+        } else if (now-r.lastCopy<std::clamp<DWORD>(view->interval,33,1000)) return;
+        r.captured = target.item;
         auto* src = reinterpret_cast<ID3D12Resource*>(handle);
-        if (!prepare(device,src)) return;
-        lastCopy = now;
-        recording = key;
+        if (!r.prepare(device,src)) return;
+        r.lastCopy=now;
+        r.due=next;
+        r.ticket=ticket;
+        r.recording=key;
         D3D12_RESOURCE_BARRIER b{};
         b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
         b.Transition = {src,0,state,D3D12_RESOURCE_STATE_COPY_SOURCE};
         bool readable = (state & D3D12_RESOURCE_STATE_COPY_SOURCE) != 0;
         if (!readable) list->ResourceBarrier(1,&b);
         D3D12_TEXTURE_COPY_LOCATION dst{}, from{};
-        dst.pResource = staging.Get();
+        dst.pResource = r.staging.Get();
         dst.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
-        dst.PlacedFootprint = layout;
+        dst.PlacedFootprint = r.layout;
         from.pResource = src;
         from.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
         list->CopyTextureRegion(&dst,0,0,0,&from,nullptr);
@@ -152,19 +211,22 @@ public:
         if (!readable) list->ResourceBarrier(1,&b);
     }
     void submitted(void* key, ID3D12CommandQueue* queue) {
-        if (recording.load() != key) return;
-        std::lock_guard lock(gate);
-        if (recording != key) return;
-        // Leave the slot unavailable on device failure.
-        if (SUCCEEDED(queue->Signal(fence.Get(),++issued))) {
-            pending = true;
-            recording = nullptr;
+        for (auto& r : transfers) {
+            if (r.recording.load()!=key) continue;
+            std::lock_guard lock(gate);
+            if (r.recording.load()!=key) continue;
+            // A failed signal must never allow reuse of an in-flight buffer.
+            r.pending=true;
+            if (FAILED(queue->Signal(r.fence.Get(),++r.issued))) r.issued=0;
+            r.recording=nullptr;
         }
     }
     void discard(void* key) {
-        if (recording.load() != key) return;
-        std::lock_guard lock(gate);
-        if (recording == key) recording = nullptr;
+        for (auto& r : transfers) {
+            if (r.recording.load()!=key) continue;
+            std::lock_guard lock(gate);
+            if (r.recording==key) r.recording=nullptr;
+        }
     }
     void tick(bool fixture) {
         std::unique_lock lock(gate,std::try_to_lock);
@@ -174,15 +236,23 @@ public:
             lastOpen = now;
             auto map = OpenFileMappingW(FILE_MAP_WRITE,FALSE,fixture ? FixtureChannel : Channel);
             if (map) {
-                view = (Shared*)MapViewOfFile(map,FILE_MAP_WRITE,0,0,sizeof(Shared));
+                extended=(ExtendedShared*)MapViewOfFile(map,FILE_MAP_WRITE,0,0,sizeof(ExtendedShared));
+                view=extended ? &extended->base : (Shared*)MapViewOfFile(map,FILE_MAP_WRITE,0,0,sizeof(Shared));
                 CloseHandle(map);
             }
         }
         if (view && (view->version != 1 || now-DWORD(view->heartbeat) > 2500)) disconnect();
         if (!view) return;
+        if (extended && view->hostProtocol!=MultiProtocol) extended=nullptr;
+        if (extended && view->moduleProtocol!=MultiProtocol)
+            InterlockedExchange(&view->moduleProtocol,MultiProtocol);
         watching = true;
         view->pluginTick = now;
-        publish();
+        transfers[0].publish(view->frame,view->pixels,view->request);
+        for (int i=0;i<MultiCount;i++) {
+            auto& slot=view->slots[i];
+            transfers[i+1].publish(slot.frame,extended ? extended->pixels[i] : nullptr,slot.request,&slot);
+        }
         if (now-lastCatalog < 350) return;
         lastCatalog = now;
         std::vector<Item> items;
@@ -205,9 +275,11 @@ public:
         std::lock_guard lock(gate);
         disconnect();
         targets.clear();
-        staging.Reset();
-        fence.Reset();
-        pending = false;
-        recording = nullptr;
+        for (auto& r : transfers) {
+            r.staging.Reset();
+            r.fence.Reset();
+            r.pending=false;
+            r.recording=nullptr;
+        }
     }
 };

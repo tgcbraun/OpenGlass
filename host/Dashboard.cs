@@ -13,7 +13,7 @@ sealed partial class PanelController
         Mint = Color.FromArgb(99,229,199), Amber = Color.FromArgb(255,185,110);
     static readonly Font Mono = new("Consolas", 9.5f);
     static readonly Font Strong = new("Segoe UI Semibold", 10);
-    const string Version = "0.3.3";
+    const string Version = "0.3.4-multi";
     readonly ToolTip tips = new() { AutoPopDelay = 10000 };
     internal readonly Panel preview = new Canvas();
     readonly Canvas monitorMap = new();
@@ -246,8 +246,10 @@ sealed partial class PanelController
         }
         ButtonAt(header,"Open browser",614,19,106,browser);
         ButtonAt(header,"Save target list",726,19,114,SaveTargets);
-        ButtonAt(header,"About",846,19,56,About);
-        ButtonAt(header,"Exit",908,19,46,exit);
+        var settings=ButtonAt(header,"Settings",846,19,80,() => ShowSettings(this,source));
+        tips.SetToolTip(settings,"Adjust MSFS capture and X-Plane panel rates on this PC.");
+        ButtonAt(header,"About",932,19,56,About);
+        ButtonAt(header,"Exit",994,19,46,exit);
 
         var rail = At(content,new Panel { BackColor = Surface },16,74,236,472);
         Caption(rail,"PANELS",14,12,68).ForeColor = Accent;
@@ -409,10 +411,11 @@ sealed partial class PanelController
                 // A shrinking form otherwise reserves space for the old maximized canvas.
                 int available = ClientSize.Width*96/DeviceDpi;
                 int height = ClientSize.Height*96/DeviceDpi;
-                if (height < (available < 872 ? 964 : 636)) available -= 20;
+                int RequiredHeight(int availableWidth) => availableWidth<872 ? 964 : availableWidth<970 ? 678 : 636;
+                if (height < RequiredHeight(available)) available -= 20;
                 bool narrow = available < 872;
-                bool compact = !narrow && available < 970;
-                int minHeight = narrow ? 964 : 636;
+                bool twoRows = available < 970;
+                int minHeight = RequiredHeight(available);
                 viewport.AutoScroll = height < minHeight || available < 624;
                 if (available < 624) height -= 20;
                 int w = Math.Max(624,available);
@@ -420,37 +423,40 @@ sealed partial class PanelController
                 int extra = h-minHeight;
                 int railWidth = narrow ? w-32 : 236 + Math.Min(96,(w-872)/8);
                 int left = narrow ? 16 : railWidth+28;
-                int top = narrow ? 362 : 74;
+                int top = narrow ? 362 : twoRows ? 116 : 74;
                 int width = w-left-16;
                 int grow = width-592;
                 int mapExtra = Math.Min(144,extra/4);
                 int previewExtra = extra-mapExtra;
                 Set(content,0,0,w,h);
-                Set(header,0,0,w,narrow ? 112 : 70);
-                Set(rail,16,narrow ? 120 : 74,railWidth,narrow ? 230 : 472+extra);
+                Set(header,0,0,w,twoRows ? 112 : 70);
+                Set(rail,16,narrow ? 120 : top,railWidth,narrow ? 230 : 472+extra);
                 Set(editor,left,top,width,284+previewExtra);
                 Set(arrange,left,top+296+previewExtra,width,176+mapExtra);
                 Set(bottom,16,h-(narrow ? 123 : 83),w-32,narrow ? 118 : 77);
-                int buttonLeft=w-16;
-                if (compact) foreach (var b in compactButtons) {
+                int buttonLeft=w-16, secondLeft=w-16;
+                foreach (var b in compactButtons) {
                     var box=baseline[b];
-                    int buttonWidth=box.Width-Math.Min(10,box.Width/10);
+                    if (twoRows && box.X>=614) {
+                        secondLeft-=box.Width;
+                        Set(b,secondLeft,box.Y+50,box.Width,box.Height);
+                        secondLeft-=6;
+                        continue;
+                    }
+                    bool compact=!twoRows && w<1056;
+                    int buttonWidth=box.Width-(compact ? Math.Min(8,box.Width/10) : 0);
                     buttonLeft-=buttonWidth;
                     Set(b,buttonLeft,box.Y,buttonWidth,box.Height);
-                    buttonLeft-=5;
+                    buttonLeft-=compact ? 5 : 6;
                 }
                 foreach (var (c,r) in baseline)
                 {
                     int x=r.X, y=r.Y, cw=r.Width, ch=r.Height;
                     if (c.Parent == header)
                     {
-                        if (x>=326) {
-                            if (compact) continue;
-                            else if (!narrow || x>=846) x+=w-970;
-                            else { x-=310; y+=50; }
-                        }
-                        else if (c==state) cw=narrow ? w-216 : compact ? buttonLeft-74 : w-726;
-                        else if (compact && x==194) cw=buttonLeft-x;
+                        if (c is Button) continue;
+                        if (c==state) cw=buttonLeft-x;
+                        else if (x==194) cw=Math.Min(cw,buttonLeft-x);
                     }
                     else if (c.Parent == rail)
                     {
@@ -703,6 +709,7 @@ sealed partial class PanelController
         if (Selected == null) return;
         var target = (targets.SelectedItem as Choice)?.Target;
         if (target != null && Selected.Feed?.Matches(target) == true) return;
+        if (Selected.Template is { } saved) Selected.Template=saved with { SourceKey=null };
         Selected.Bind(target == null ? null : source.Targets.FirstOrDefault(t =>
             t.SameSurface(target) && t.Updates >= target.Updates));
         if (Selected.Feed!=null) Selected.RaisePanel(pin.Checked);
@@ -774,5 +781,9 @@ sealed partial class PanelController
         info.ForeColor = Selected?.Held == true || Selected?.InputError!=null ? Amber : Selected?.Live == true ? Mint : Muted;
     }
 
-    string SnapshotLayout() => JsonSerializer.Serialize(PanelTemplate.Capture(Windows),PanelFiles.Json);
+    string SnapshotLayout()
+    {
+        var layout=PanelTemplate.Capture(Windows,aircraftKey);
+        return JsonSerializer.Serialize(layout,PanelFiles.Json)+"|"+string.Join("|",layout.Placements.Select(p=>p.SourceKey));
+    }
 }

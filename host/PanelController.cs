@@ -110,6 +110,7 @@ sealed partial class PanelController : Form
         menu.Items.Add("Open browser",null,(_,_) => browser());
         menu.Items.Add("MSFS setup",null,(_,_) => ShowMsfsSetup(this,source));
         menu.Items.Add("XP12 setup",null,(_,_) => ShowXpSetup());
+        menu.Items.Add("Settings",null,(_,_) => ShowSettings(this,source));
         AddPanelRate(menu,source);
         if (network != null) menu.Items.Add("LAN sharing",null,(_,_) => ShowNetwork(this,source,network));
         menu.Items.Add("Exit host", null, (_,_) => Quit());
@@ -426,7 +427,7 @@ sealed partial class PanelController : Form
             {
                 if (lost)
                 {
-                    panel.Template = Placement.Capture(panel,group);
+                    panel.Template = Placement.Capture(panel,group,aircraftKey);
                     panel.Bind(null);
                 }
                 panel.Invalidate();
@@ -442,6 +443,7 @@ sealed partial class PanelController : Form
         if (now < nextStatus) return;
         nextStatus = now + 200;
         CheckAircraft(now);
+        RestoreSources(now);
         foreach (var panel in Windows) panel.HideIdleHandles(now);
         if (Visible && WindowState != FormWindowState.Minimized)
         {

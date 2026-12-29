@@ -19,6 +19,7 @@ try {
     pwsh -NoProfile -File ./Publish.ps1
     Assert-OfflineFixtureSafe
     node tests/host-smoke.mjs
+    node tests/host-smoke.mjs bin/OpenGlass.exe Start-MSFS-12.cmd
     Assert-OfflineFixtureSafe
     node tests/xplane.mjs
     node tests/xplane-rate.mjs
@@ -29,6 +30,8 @@ try {
     pwsh -NoProfile -File ./tests/pixels.ps1
     Assert-OfflineFixtureSafe
     dotnet run --project ./tests/PresenterTests.csproj -c Release -p:UseSharedCompilation=false
+    Assert-OfflineFixtureSafe
+    dotnet run --no-build --project ./tests/PresenterTests.csproj -c Release -- --four-rate 24 10
     pwsh -NoProfile -File ./Package.ps1
     Write-Host 'Full offline verification passed. No simulator installation performed.'
 } finally {

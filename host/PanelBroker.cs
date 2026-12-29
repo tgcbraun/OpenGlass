@@ -7,6 +7,7 @@ sealed class PanelBroker(DirectMetrics? metrics=null)
 {
     internal DirectMetrics? Metrics => metrics;
     internal volatile Action? DirectReady;
+    internal volatile DirectRecovery.Lookup? Lookup;
     volatile PanelFeed[] feeds = [];
     readonly object gate=new();
     public PanelFeed[] Active => feeds;

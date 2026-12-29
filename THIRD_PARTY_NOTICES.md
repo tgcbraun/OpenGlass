@@ -47,7 +47,7 @@ used to find FSR upscaling (following AMD's MIT-licensed FidelityFX SDK headers)
 NVIDIA and DLSS are trademarks of NVIDIA Corporation; AMD, FidelityFX and FSR are trademarks of Advanced Micro Devices. Microsoft Flight
 Simulator is a trademark of Microsoft Corporation.
 
-OpenGlass 0.3.1 distributes the standalone capture DLL as `Module/OpenGlass.Capture.dll`. The installed filename is `version.dll`.
+OpenGlass 0.3.4-multi modifies the standalone capture DLL to support independent instrument readbacks. It distributes the module as `Module/OpenGlass.Capture.dll`. The installed filename is `version.dll`.
 The separate OpenGlass.Windows.dll uses the Windows SDK and Windows Graphics Capture.
 The MinHook license and authors list are under `Source/graphics/third_party/minhook` in the archive
 and `graphics/third_party/minhook` in the checkout. The ReShade and ImGui entries above

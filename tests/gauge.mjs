@@ -3,7 +3,7 @@
 import {readFile} from "node:fs/promises";
 import assert from "node:assert/strict";
 const source=await readFile(new URL("../host/GaugeAgent.js",import.meta.url),"utf8");
-const run=new Function("document","location","innerWidth","innerHeight","MouseEvent","window","setTimeout","Date","return ("+source+")");
+const run=new Function("document","location","innerWidth","innerHeight","MouseEvent","window","setTimeout","Date","SimVar","BaseInstrument","return ("+source+")");
 const url="coui://html_UI/Pages/VCockpit/Core/VCockpit.html";
 function fixture(wasm) {
   const events=[],timers=[];
@@ -24,11 +24,25 @@ function fixture(wasm) {
     querySelectorAll:()=>body.children.filter(c=>c.tagName==="WASM-SIM-CANVAS")};
   class Mouse {constructor(type,fields){Object.assign(this,fields,{type})}}
   const location={href:url};
-  const agent=run(document,location,400,300,Mouse,{},(fn,ms)=>timers.push({fn,due:now+ms}),{now:()=>now});
+  class BaseInstrument {}
+  body.getElementsByTagName=()=>body.children;
+  body.addInstrument=()=>body.appendChild(Object.assign(new BaseInstrument(),{instrumentIdentifier:"PFD",instrumentIndex:2}));
+  const agent=run(document,location,400,300,Mouse,{},(fn,ms)=>timers.push({fn,due:now+ms}),{now:()=>now},
+    {GetSimVarValue:()=>"Offline jet"},BaseInstrument);
   const tick=ms=>{now+=ms;for(const t of timers)if(t.fn&&t.due<=now){t.fn();t.fn=null}};
   const colors=[11,21,31,9,13,35,8,18,28,12,14,16];
   const send=(phase,x=201,y=27,w=400,h=300,code=colors,previous)=>agent(phase,w,h,x,y,code,previous);
   return {events,send,tick,location,body,colors,replace:()=>{hit=element("BUTTON");body.appendChild(hit)}};
+}
+{
+  const {body,send,events}=fixture(true);
+  body.children[0].getAttribute=name=>name==="gauge-name"?"PFD L":null;
+  assert.deepEqual(JSON.parse(send(5)),["Offline jet",[["WASM-SIM-CANVAS","PFD L"]]]);
+  assert.equal(send(6),1);
+  assert.deepEqual(events,[]);
+  const html=fixture(false);
+  html.body.addInstrument();
+  assert.deepEqual(JSON.parse(html.send(5)),["Offline jet",[["instrument","PFD",2]]]);
 }
 {
   const {events,send,tick,body,colors}=fixture(true);

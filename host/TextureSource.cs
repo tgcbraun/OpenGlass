@@ -80,6 +80,83 @@ readonly record struct Slice(int Id,Rectangle Bounds);
 
 sealed class CaptureChannel : IDisposable
 {
+    // See bridge.h. The v2 prefix and original full-size pixel area remain
+    // available for large sheets, browser requests and recovery challenges.
+    const int MultiProtocol=0x4f470401, PixelBase=4096+4096*2048*4;
+    internal const int SlotCount=4, SlotBytes=1024*1024*4;
+    readonly Target?[] bindings=new Target?[SlotCount];
+    readonly int[] tickets=new int[SlotCount], sequences=new int[SlotCount];
+    int configuredRate;
+    internal bool MultiAvailable => !xp && Connected && shared.ReadInt32(3900)==MultiProtocol;
+    internal bool Assigned(int id)
+    {
+        foreach (var target in bindings) if (target?.Id==id) return true;
+        return false;
+    }
+
+    internal void SubscribeSmall(PanelFeed[] feeds)
+    {
+        if (xp) return;
+        static bool Eligible(PanelFeed feed) => !feed.Lost && !feed.Missing &&
+            feed.Target is {XPlane:false, Width:>=64 and <=8192, Height:>=64 and <=8192} t &&
+            t.Width*t.Height<=SlotBytes/4;
+        int rate=Rate;
+        int count=0;
+        if (rate>=16 && feeds.Length>=2 && MultiAvailable)
+            foreach (var f in feeds)
+                if (Eligible(f)) count++;
+        int next=0;
+        for (int i=0;i<SlotCount;i++) {
+            Target? selected=null;
+            if (count is >=2 and <=SlotCount)
+                while (next<feeds.Length) {
+                    var feed=feeds[next++];
+                    var t=feed.Target;
+                    if (!Eligible(feed)) continue;
+                    selected=t;
+                    break;
+                }
+            if (ReferenceEquals(selected,bindings[i]) && (selected==null || configuredRate==rate)) continue;
+            // Sequence protects the request. A previous in-flight readback
+            // can never satisfy a rebind, even if its ID was reused.
+            int p=3904+36*i;
+            int token=unchecked(tickets[i]+2);
+            if (token==0) token=2;
+            shared.Write(p,token-1);
+            Thread.MemoryBarrier();
+            shared.Write(p+4,selected?.Id ?? 0);
+            // Limit each readback to 64 MiB/s even for larger instruments.
+            shared.Write(p+8,selected==null ? 0 : Math.Min(rate,16*1024*1024/(selected.Width*selected.Height)));
+            sequences[i]=shared.ReadInt32(p+16);
+            bindings[i]=selected;
+            tickets[i]=token;
+            Thread.MemoryBarrier();
+            shared.Write(p,token);
+        }
+        configuredRate=rate;
+    }
+
+    internal Bitmap? ReadSmall(int slot,out Target? target)
+    {
+        target=bindings[slot];
+        if (target==null || !Connected) return null;
+        int p=3904+36*slot;
+        int seq=shared.ReadInt32(p+16);
+        Metrics?.Published(seq,slot+1);
+        if ((seq&1)!=0 || seq==sequences[slot]) return null;
+        Thread.MemoryBarrier();
+        if (shared.ReadInt32(p+12)!=tickets[slot] || shared.ReadInt32(p+20)!=target.Id ||
+            shared.ReadInt32(p+24)!=target.Width || shared.ReadInt32(p+28)!=target.Height ||
+            shared.ReadInt32(p+32)!=target.Format) return null;
+        if (Metrics!=null) ReadStart=System.Diagnostics.Stopwatch.GetTimestamp();
+        var image=ReadDirect(target.Width,target.Height,target.Format,PixelBase+slot*SlotBytes);
+        Thread.MemoryBarrier();
+        if (shared.ReadInt32(p+16)!=seq) {image.Dispose();return null;}
+        sequences[slot]=seq;
+        LastBytes=target.Width*target.Height*4;
+        Metrics?.Accept(ReadStart,LastBytes);
+        return image;
+    }
     internal DirectMetrics? Metrics;
     internal long ReadStart;
     readonly MemoryMappedFile map;
@@ -107,7 +184,7 @@ sealed class CaptureChannel : IDisposable
         Rate=appliedRate=fps;
         // A plugin can briefly retain the previous mapping across a host restart.
         map = xp ? MemoryMappedFile.CreateOrOpen(offlineTest ? @"Local\OpenGlass_XP_v1_TEST" : @"Local\OpenGlass_XP_v1",4096+4096*4096*4) :
-            MemoryMappedFile.CreateNew(offlineTest ? @"Local\PanelRelayDirect_v2_WARP" : @"Local\PanelRelayDirect_v2",4096+4096*2048*4);
+            MemoryMappedFile.CreateNew(offlineTest ? @"Local\PanelRelayDirect_v2_WARP" : @"Local\PanelRelayDirect_v2",PixelBase+SlotCount*SlotBytes);
         shared = map.CreateViewAccessor();
         shared.Write(0,0);
         shared.Write(4,1000/fps);
@@ -119,6 +196,7 @@ sealed class CaptureChannel : IDisposable
             ticket=shared.ReadInt32(3932)&~1;
             WritePlan(0,[]);
         }
+        else shared.Write(3896,MultiProtocol);
         shared.Write(12,1);
     }
 
@@ -154,14 +232,17 @@ sealed class CaptureChannel : IDisposable
     {
         Packed=[];
         int id = wanted ? Selected : 0;
+        // The pump owns both mappings. A settings change only updates the
+        // interval, preserving the outstanding request and any pending frame.
+        int rate=Rate;
+        if (rate!=appliedRate)
+        {
+            shared.Write(4,1000/rate);
+            appliedRate=rate;
+            Metrics?.ChangeRate(rate);
+        }
         if (xp)
         {
-            int rate=Rate;
-            if (rate!=appliedRate)
-            {
-                shared.Write(4,1000/rate);
-                appliedRate=rate;
-            }
             slices ??= [];
             int owner=slices.Length>0 ? id : 0;
             if (planId!=owner || !plan.AsSpan().SequenceEqual(slices))
@@ -178,7 +259,11 @@ sealed class CaptureChannel : IDisposable
         shared.Write(0,id);
         int tick = shared.ReadInt32(24);
         Connected = tick != 0 && (uint)(Environment.TickCount-tick) < 2000;
-        if (!Connected) { Targets=[]; catalog=0; Known=Recent=LastBytes=0; LastPacked=false; return null; }
+        if (!Connected) {
+            if (!xp && shared.ReadInt32(3900)!=0) shared.Write(3900,0);
+            Targets=[]; catalog=0; Known=Recent=LastBytes=0; LastPacked=false;
+            return null;
+        }
         Metrics?.Published(shared.ReadInt32(28));
         // Both the catalogue and frame have even sequence numbers when stable.
         int seq = shared.ReadInt32(16);
@@ -271,10 +356,11 @@ sealed class CaptureChannel : IDisposable
     // Direct always publishes tightly packed rows. Copy into the final owned
     // bitmap while the sequence is under observation. Never give the presenter,
     // recovery or a browser a reference to the producer's mutable pixels.
-    unsafe Bitmap ReadDirect(int w,int h,int format)
+    unsafe Bitmap ReadDirect(int w,int h,int format,int offset=4096)
     {
         int row=checked(w*4), size=checked(row*h);
-        if (size>shared.Capacity-4096) throw new InvalidDataException("Direct frame exceeds mapping");
+        if (size>shared.Capacity-offset || size>(offset==4096 ? PixelBase-4096 : SlotBytes))
+            throw new InvalidDataException("Direct frame exceeds mapping");
         var image=new Bitmap(w,h,PixelFormat.Format32bppRgb);
         try
         {
@@ -286,7 +372,7 @@ sealed class CaptureChannel : IDisposable
                 handle.AcquirePointer(ref address);
                 try
                 {
-                    var src=new ReadOnlySpan<byte>(address+shared.PointerOffset+4096,size);
+                    var src=new ReadOnlySpan<byte>(address+shared.PointerOffset+offset,size);
                     bool rgba=format is 27 or 28 or 29;
                     if (bits.Stride==row)
                         CopyPixels(src,new Span<byte>((void*)bits.Scan0,size),rgba);
@@ -336,6 +422,7 @@ sealed class CaptureChannel : IDisposable
     {
         shared.Write(0,0);
         if (xp) WritePlan(0,[]);
+        else SubscribeSmall([]);
         shared.Write(12,0);
         shared.Dispose();
         map.Dispose();

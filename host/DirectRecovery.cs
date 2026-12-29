@@ -2,10 +2,17 @@ using System.Drawing;
 
 // OpenGlass 0.3.2. Desktop MSFS only. Direct IDs belong to GPU resources,
 // not instruments. Prove the selected VCockpit page once, then challenge that
-// very same document if its texture stops. No mouse events or saved matches.
+// very same document if its texture stops. Cross-flight matches require a
+// unique named instrument AND a fresh challenge. No mouse events.
 sealed class DirectRecovery
 {
-    internal sealed record Identity(int Pid,int Page,byte[] Signature);
+    internal sealed record Identity(int Pid,int Page,byte[] Signature,string? Instrument=null);
+    internal sealed record Lookup(string Key,int Session,Size Size,long Until)
+    {
+        internal volatile Found? Result;
+        internal bool Started;
+    }
+    internal sealed record Found(Target Target,Identity Identity);
     internal sealed record Probe(PanelFeed Feed,Target Original,Target Candidate,GaugePage[] Pages,long Until)
     {
         internal readonly TaskCompletionSource<GaugePage> Match=new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -14,6 +21,8 @@ sealed class DirectRecovery
         // before the marker expires, without waiting on each one's SDK timeout.
         internal Target? Aim=Candidate;
         internal long AdvanceAt=Environment.TickCount64+350;
+        internal Lookup? Restore;
+        internal Target? Verified;
     }
 
     // At most one background check, one extra ID in the ordinary round robin
@@ -59,11 +68,24 @@ sealed class DirectRecovery
         p.AdvanceAt=now+(p.Aim==null ? 50 : 350);
     }
 
-    internal void Poll(PanelFeed[] feeds,Target[] catalog,long now)
+    internal void Poll(PanelFeed[] feeds,Target[] catalog,long now,Lookup? lookup=null)
     {
         if (catalog!=latest) { previous=latest; latest=catalog; }
         if (pending is { } p) Advance(p,feeds,catalog,previous,now);
         if (work is { IsCompleted:false }) return;
+        if (lookup is { Started:false } && now<lookup.Until)
+        {
+            var candidate=catalog.FirstOrDefault(t=>!t.XPlane && (t.Display || t.Levels==5) &&
+                t.Width==lookup.Size.Width && t.Height==lookup.Size.Height && !feeds.Any(f=>f.Matches(t)));
+            if (candidate!=null)
+            {
+                lookup.Started=true;
+                // This probe is never subscribed or offered to a window or viewer.
+                var scratch=new PanelFeed(candidate with {Id=-1}) {Candidate=candidate.Id};
+                work=Task.Run(()=>Check(scratch,scratch.Target,candidate,null,lookup));
+                return;
+            }
+        }
         for (int i=0;i<feeds.Length;i++)
         {
             var f=feeds[(next+i)%feeds.Length];
@@ -109,12 +131,20 @@ sealed class DirectRecovery
             match=page;
         }
         if (match==null) { probe.AdvanceAt=0; return; }
-        if (probe.Replacement && (!Stalled(feed,now) || !broker.Recover(feed,current))) return;
+        if (probe.Restore is { } lookup)
+        {
+            if (now>=lookup.Until || broker.Active.Any(f=>f.Matches(current))) return;
+            probe.Verified=current;
+        }
+        else if (probe.Replacement && (!Stalled(feed,now) || !broker.Recover(feed,current))) return;
         feed.Candidate=0;
         probe.Match.TrySetResult(match);
     }
 
-    async Task Check(PanelFeed feed,Target original,Target candidate,Identity? identity)
+    internal static string? Unique(string? key,IEnumerable<string?> keys) =>
+        key!=null && keys.Count(k=>k==key)==1 ? key : null;
+
+    async Task Check(PanelFeed feed,Target original,Target candidate,Identity? identity,Lookup? lookup=null)
     {
         using var limit=new CancellationTokenSource(2400);
         var ct=limit.Token;
@@ -128,6 +158,7 @@ sealed class DirectRecovery
             if (ids.Length==0 || feed.Lost) return;
             pages=ids.Select(id=>new GaugePage(id,candidate,Point.Empty)).ToArray();
             using var gate=new SemaphoreSlim(6);
+            int incomplete=0;
             var checks=await Task.WhenAll(pages.Select(async page=>{
                 await gate.WaitAsync(ct);
                 try
@@ -137,17 +168,25 @@ sealed class DirectRecovery
                     return await page.Send(identity==null ? GaugePage.Action.Identify : GaugePage.Action.Recover,
                         timeout.Token,previous:identity?.Signature);
                 }
-                catch (Exception e) when (CockpitTouch.Unavailable(e)) { return false; }
+                catch (Exception e) when (CockpitTouch.Unavailable(e)) { Interlocked.Exchange(ref incomplete,1); return false; }
                 finally { gate.Release(); }
             }));
             marked=pages.Where((_,i)=>checks[i]).ToArray();
             if (marked.Length==0 || feed.Lost) return;
-            var probe=new Probe(feed,original,candidate,marked,Environment.TickCount64+1100);
+            var keys=marked.Select(p=>p.Instrument).ToArray();
+            if (lookup!=null && (incomplete!=0 || Unique(lookup.Key,keys)==null)) return;
+            var wanted=lookup==null ? marked : marked.Where(p=>p.Instrument==lookup.Key).ToArray();
+            var probe=new Probe(feed,original,candidate,wanted,Environment.TickCount64+1100) { Restore=lookup };
             pending=probe;
             var match=await probe.Match.Task.WaitAsync(TimeSpan.FromMilliseconds(1100),ct);
             if (identity==null && !feed.Lost && ReferenceEquals(feed.Target,original) &&
                 await match.Send(GaugePage.Action.Remember,ct))
-                feed.Identity=new(pid,match.Id,match.Signature);
+            {
+                var proof=new Identity(pid,match.Id,match.Signature,incomplete==0 ? Unique(match.Instrument,keys) : null);
+                if (lookup==null) feed.Identity=proof;
+                else if (probe.Verified is { } verified && proof.Instrument==lookup.Key && GaugePage.Owner()==pid)
+                    lookup.Result=new(verified,proof);
+            }
         }
         catch (Exception e) when (CockpitTouch.Unavailable(e) || e is TimeoutException or InvalidOperationException) { }
         finally

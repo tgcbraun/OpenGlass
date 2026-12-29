@@ -44,11 +44,21 @@ sealed class MsfsSetup
         return processes.Length!=0;
     }
 
-    static bool IsSimulator(string path)
+    static bool IsSimulator(string path) => VerifySimulator(path,
+        file=>FileVersionInfo.GetVersionInfo(file).CompanyName,RegisteredFolders);
+
+    internal static bool VerifySimulator(string path,Func<string,string?> companyName,Func<IEnumerable<string>> registered)
     {
-        // Exclude the standalone test producer and files that merely have the same name.
-        var company=FileVersionInfo.GetVersionInfo(path).CompanyName;
-        return company is "Asobo Studio" or "Microsoft Corporation";
+        // The Xbox app can expose a directory entry but deny version-resource reads.
+        // Only the OS registration for Microsoft.Limitless can corroborate that case.
+        string? company;
+        try { company=companyName(path); }
+        catch (UnauthorizedAccessException) { company=null; }
+        catch (Win32Exception ex) when (ex.NativeErrorCode==5) { company=null; }
+        if (!string.IsNullOrEmpty(company)) return company is "Asobo Studio" or "Microsoft Corporation";
+        var full=Path.GetFullPath(path);
+        return XboxFolders(registered(),[]).Any(folder=>LocalPath(folder) && !ProtectedFolder(folder) &&
+            string.Equals(full,Path.GetFullPath(Path.Combine(folder,Simulator)),StringComparison.OrdinalIgnoreCase));
     }
 
     static string? ReadRegistry(string key,string name)
@@ -170,8 +180,25 @@ sealed class MsfsSetup
         return null;
     }
 
-    static bool ProtectedFolder(string folder) =>
+    internal static bool ProtectedFolder(string folder) =>
         Path.GetFullPath(folder).Split('\\').Contains("WindowsApps",StringComparer.OrdinalIgnoreCase);
+
+    // Explorer's Copy as path includes quotes. Resolve the game root returned by
+    // Xbox Manage > Browse as well as a Content folder or a pasted executable.
+    internal static string ResolveSelection(string input)
+    {
+        var value=input.Trim();
+        if (value.Length>=2 && value[0]=='"' && value[^1]=='"') value=value[1..^1];
+        if (value.IndexOfAny(Path.GetInvalidPathChars())>=0 || !LocalPath(value) ||
+            value.AsSpan(3).IndexOfAny(':','*','?')>=0)
+            throw new ArgumentException("Enter a full folder or FlightSimulator2024.exe path on a local fixed drive.");
+        var folder=Path.TrimEndingDirectorySeparator(Path.GetFullPath(value));
+        if (string.Equals(Path.GetFileName(folder),Simulator,StringComparison.OrdinalIgnoreCase))
+            return Path.GetDirectoryName(folder)!;
+        if (ProtectedFolder(folder) || File.Exists(Path.Combine(folder,Simulator))) return folder;
+        var content=Path.Combine(folder,"Content");
+        return File.Exists(Path.Combine(content,Simulator)) ? content : folder;
+    }
 
     internal static void Remember(string folder)
     {
@@ -209,7 +236,7 @@ sealed class MsfsSetup
     internal Result Check(string? folder)
     {
         if (string.IsNullOrEmpty(folder))
-            return new(State.Unknown,"Locate MSFS 2024","Browse to FlightSimulator2024.exe. In the Xbox app, use Manage → Files → Browse and check the Content folder.");
+            return new(State.Unknown,"Locate MSFS 2024","Select the folder containing FlightSimulator2024.exe or paste its path and click Recheck. For Xbox, use Manage → Files → Browse to find Content.");
         try
         {
             var exe=Path.Combine(folder,Simulator);
@@ -217,7 +244,7 @@ sealed class MsfsSetup
                 return new(State.Blocked,"Protected Windows folder","Use the Xbox app's Manage → Files → Browse to locate an accessible Content folder. Leave Windows permissions unchanged.");
             if (!LocalPath(folder) ||
                 !File.Exists(exe) || !simulatorFile(exe))
-                return new(State.Invalid,"Simulator not found","Select the local folder containing the actual FlightSimulator2024.exe. Community and content packages are separate.");
+                return new(State.Invalid,"Cannot verify MSFS 2024","Select the folder containing FlightSimulator2024.exe. For Xbox, check the registered Content folder under Manage → Files → Browse. Leave Windows permissions unchanged.");
             var dest=Path.Combine(folder,InstalledFile);
             if (Directory.Exists(dest) || new FileInfo(dest).LinkTarget!=null)
                 return new(State.Conflict,"Path already in use","An existing version.dll folder or link blocks installation. OpenGlass will leave it untouched.");

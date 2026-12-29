@@ -680,6 +680,24 @@ static partial class PresenterTests
             File.WriteAllText(marker,"corrupt file");
             Check(FindXbox([])==fallback,"Ignore damaged library metadata");
             Check(MsfsSetup.FindSimulator([registered],_=>false)==null,"Reject an unrelated executable");
+            string xboxExe=Path.Combine(registered,MsfsSetup.Simulator);
+            string gameRoot=Path.GetDirectoryName(registered)!;
+            Check(MsfsSetup.ResolveSelection(gameRoot)==registered &&
+                MsfsSetup.ResolveSelection($"  \"{xboxExe}\"  ")==registered &&
+                MsfsSetup.ResolveSelection(registered+"\\")==registered &&
+                MsfsSetup.ResolveSelection(exe)==folder,"Xbox root, quoted file, Content and Steam paths");
+            foreach (var bad in new[]{"","Content",@"C:relative",@"\\server\share\Content",
+                @"\\?\C:\Content",folder+"\r\n"+exe,exe+":stream",folder+"\\*"}) {
+                try { MsfsSetup.ResolveSelection(bad); throw new Exception("Accepted invalid setup path"); }
+                catch (ArgumentException) {}
+            }
+            string? Denied(string _) => throw new UnauthorizedAccessException();
+            Check(MsfsSetup.VerifySimulator(xboxExe,Denied,()=>[gameRoot]) &&
+                MsfsSetup.VerifySimulator(xboxExe,_=>null,()=>[registered]) &&
+                !MsfsSetup.VerifySimulator(xboxExe,Denied,()=>[custom]) &&
+                !MsfsSetup.VerifySimulator(xboxExe,_=>"Unrelated",()=>[registered]) &&
+                !MsfsSetup.VerifySimulator(Path.Combine(protectedDir,MsfsSetup.Simulator),Denied,()=>[protectedDir]),
+                "Only the matching accessible Store registration can corroborate hidden version information");
             Check(service.Check(null).State==MsfsSetup.State.Unknown &&
                 service.Install(folder).State==MsfsSetup.State.Invalid,"Require a simulator directory");
             File.WriteAllText(exe,"stand-in");
@@ -708,7 +726,10 @@ static partial class PresenterTests
             Check(service.Install(folder).State==MsfsSetup.State.Conflict && File.ReadAllText(dest)=="existing","Preserve other version.dll");
             File.Delete(dest);
 
-            using var dialog=PanelController.BuildMsfsSetup(new SampleCatalog {Aircraft="A320"},service,()=>folder);
+            string? remembered=null;
+            string clipboard=$"\"{exe}\"";
+            using var dialog=PanelController.BuildMsfsSetup(new SampleCatalog {Aircraft="A320"},service,()=>folder,
+                profiles:[],rememberFolder:value=>remembered=value,clipboardText:()=>clipboard);
             dialog.Show();
             var buttons=dialog.Controls.OfType<Button>();
             var install=buttons.Single(b=>b.Text=="Install module");
@@ -721,6 +742,18 @@ static partial class PresenterTests
             }
             WaitForResult();
             Check(install.Enabled && !File.Exists(dest),"Checking must never install");
+            var path=dialog.Controls.OfType<Panel>().SelectMany(p=>p.Controls.OfType<TextBox>()).Single();
+            Check(!path.ReadOnly && buttons.Any(b=>b.Text=="Select folder…"),"Editable path and folder picker");
+            path.Text="bad path";
+            Check(!install.Enabled,"Editing must revoke the previous installation target immediately");
+            recheck.PerformClick(); WaitForResult();
+            Check(!install.Enabled && path.Text=="bad path" && remembered==null,"Never fall back to discovery for invalid input");
+            path.Text=protectedDir;
+            recheck.PerformClick(); WaitForResult();
+            Check(!install.Enabled && remembered==null,"Never remember or install into WindowsApps");
+            buttons.Single(b=>b.Text=="Paste").PerformClick(); WaitForResult();
+            Check(install.Enabled && path.Text==folder && remembered==folder && !File.Exists(dest),
+                "Pasting a quoted path verifies and remembers only the parent, with no install");
             Check(dialog.Controls.OfType<Label>().Any(l=>l.Text.Contains("required for instrument capture") &&
                 l.Text.Contains(@"Module\README.txt") && l.Text.Contains("Only recognized OpenGlass")) &&
                 dialog.Controls.OfType<Panel>().SelectMany(p=>p.Controls.OfType<Label>())
@@ -773,6 +806,13 @@ static partial class PresenterTests
                 Check(service.Update(folder,reviewed).State==MsfsSetup.State.Blocked && Untouched(),"Locked file remains intact");
             recheck.PerformClick(); WaitForResult();
             Check(install.Enabled && install.Text=="Update module","Offer a one-click update");
+            path.Text=Path.Combine(folder,"unrelated.exe");
+            Check(!install.Enabled && install.Text=="Install module","Editing discards update approval");
+            recheck.PerformClick(); WaitForResult();
+            Check(!install.Enabled && Untouched(),"Wrong executable cannot update the previous location");
+            path.Text=folder;
+            recheck.PerformClick(); WaitForResult();
+            Check(install.Enabled && install.Text=="Update module","Recheck the correct folder before updating");
             Screenshot(dialog,"rc-msfs-update");
             File.AppendAllText(dest,"changed after review");
             var changed=File.ReadAllBytes(dest);
@@ -805,16 +845,118 @@ static partial class PresenterTests
         Console.WriteLine("MSFS setup passed install, update, conflict, locking, race, backup, restore and dialog checks.");
     }
 
+    // No windows shown, no simulator or live mapping. Check the actual dialog
+    // controls and the session-only override using a temporary preference file.
+    static void CheckInsane()
+    {
+        using var mutex=new Mutex(true,@"Local\PanelRelayDirect_Host_WARP",out bool first);
+        Check(first,"Another offline host is running");
+        var root=Directory.CreateTempSubdirectory("OpenGlass-Rate-");
+        try {
+            string path=Path.Combine(root.FullName,"Capture.json");
+            using var source=new TextureSource(16,true,xpFps:30) { SettingsPath=path };
+            new CaptureSettings(24,30).Apply(source);
+            new CaptureSettings(30,30).Apply(source);
+            source.Poll(false);
+            using var dialog=PanelController.BuildSettings(source);
+            var choices=dialog.Controls.OfType<RadioButton>().OrderBy(b=>b.Left).ToArray();
+            Check(choices.Length==4 && choices[2].Text.StartsWith("Experimental") &&
+                choices[3].Text.StartsWith("Insane") && choices[3].Checked && choices[3].Right<=dialog.ClientSize.Width,
+                "Insane follows Experimental and reflects the active limit");
+            Check(source.DirectRate==30 && source.PanelRate==30 &&
+                CaptureSettings.Load(path)==new CaptureSettings(24,30),"Insane is session-only");
+            new CaptureSettings().Apply(source);
+            Check(source.DirectRate==16 && CaptureSettings.Load(path)==new CaptureSettings(),"Revert to Balanced");
+        }
+        finally {root.Delete(true);}
+        Console.WriteLine("Insane preset, ordering, session scope and rollback passed.");
+    }
+
+    static void CheckCaptureSettings()
+    {
+        using var mutex=new Mutex(true,@"Local\PanelRelayDirect_Host_WARP",out bool first);
+        Check(first,"Another offline host is running");
+        var root=Directory.CreateTempSubdirectory("OpenGlass-Settings-");
+        try {
+            string path=Path.Combine(root.FullName,"Capture.json");
+            Check(CaptureSettings.Load(path)==new CaptureSettings(16,30),"Rate defaults");
+            using var source=new TextureSource(16,true,xpFps:30,measureDirect:true) { SettingsPath=path };
+            using var map=System.IO.MemoryMappedFiles.MemoryMappedFile.OpenExisting(@"Local\PanelRelayDirect_v2_WARP");
+            using var xpMap=System.IO.MemoryMappedFiles.MemoryMappedFile.OpenExisting(@"Local\OpenGlass_XP_v1_TEST");
+            using var msfs=map.CreateViewAccessor();
+            using var xp=xpMap.CreateViewAccessor();
+            void Rates(int a,int b) {
+                source.Poll(false);
+                Check(source.DirectRate==a && source.PanelRate==b && msfs.ReadInt32(4)==1000/a &&
+                    xp.ReadInt32(4)==1000/b,"Apply independent limits to both mappings");
+            }
+            void Edit(int fps,int xpFps,string action,bool reset=false) {
+                using var dialog=PanelController.BuildSettings(source);
+                dialog.Show();
+                Application.DoEvents();
+                var options=dialog.Controls.OfType<RadioButton>();
+                Check(options.Single(b=>b.Checked).Tag is int current && current==source.DirectRate,
+                    "Show the actual MSFS limit");
+                var picker=dialog.Controls.OfType<ComboBox>().Single();
+                Check(picker.Text==source.PanelRate+" FPS","Show the actual XP rate");
+                options.Single(b=>Equals(b.Tag,fps)).PerformClick();
+                picker.SelectedIndex=picker.Items.IndexOf(xpFps+" FPS");
+                var buttons=dialog.Controls.OfType<Button>();
+                if (reset) buttons.Single(b=>b.Text=="Restore defaults").PerformClick();
+                Screenshot(dialog,reset ? "settings-default" : "settings-"+fps);
+                buttons.Single(b=>b.Text==action).PerformClick();
+                Check(!dialog.Visible,"Settings dialog did not close");
+            }
+            Rates(16,30);
+            Edit(24,15,"Cancel");
+            Rates(16,30);
+            Check(!File.Exists(path),"Cancel must not write preferences");
+            Edit(24,15,"Apply");
+            Rates(24,15);
+            Check(CaptureSettings.Load(path)==new CaptureSettings(24,15),"Remember settings");
+            Edit(30,20,"Apply");
+            Rates(30,20);
+            Check(CaptureSettings.Load(path)==new CaptureSettings(24,20),"Insane keeps the previous MSFS preference");
+            Edit(12,15,"Apply");
+            Rates(12,15);
+            Edit(12,15,"Apply",true);
+            Rates(16,30);
+            var report=System.Text.Json.JsonSerializer.SerializeToElement(source.Metrics!.Snapshot());
+            Check(report.GetProperty("rateChanges").GetInt32()==4 && report.GetProperty("fps").GetInt32()==16,
+                "Report live changes in optional metrics");
+            Check(CaptureSettings.Load(path)==new CaptureSettings(),"Restore both defaults");
+            foreach(var bad in new[]{"{","{\"msfsFps\":30,\"xPlaneFps\":1}","{\"msfsFps\":24,\"xPlaneFps\":0}",new string('x',1025)}) {
+                File.WriteAllText(path,bad);
+                Check(CaptureSettings.Load(path)==new CaptureSettings(),"Ignore invalid saved rates");
+            }
+            var lan=new LanService(19845,source,(_,_,_)=>throw new InvalidOperationException(),_=>{},true);
+            try {
+                using var controller=new PanelController(source,new PanelBroker(),()=>{},()=>{},lan);
+                controller.Show();
+                Application.DoEvents();
+                CheckResponsive(controller);
+            }
+            finally { lan.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
+        }
+        finally {root.Delete(true);}
+        Console.WriteLine("Settings defaults, persistence, cancel, reset, live MSFS and X-Plane intervals passed.");
+    }
+
     static void CheckResponsive(PanelController controller)
     {
         var original = controller.ClientSize;
         int D(int n) => controller.LogicalToDeviceUnits(n);
         Check(controller.MaximizeBox && controller.FormBorderStyle == FormBorderStyle.Sizable, "Resize disabled");
-        foreach (var width in new[]{680,872,969,970,1300}) {
+        foreach (var width in new[]{624,680,871,872,969,970,1040,1056,1300}) {
             controller.ClientSize=new(D(width),D(982));
             var header=controller.panels.Parent!.Parent!.Controls.OfType<Panel>()
                 .Single(p=>p.Controls.OfType<Button>().Any(b=>b.Text=="MSFS setup"));
             var buttons=header.Controls.OfType<Button>().ToArray();
+            var order=buttons.OrderBy(b=>b.Top).ThenBy(b=>b.Left).Select(b=>b.Text).ToArray();
+            Check(Array.IndexOf(order,"Settings")==Array.IndexOf(order,"Save target list")+1 &&
+                Array.IndexOf(order,"About")==Array.IndexOf(order,"Settings")+1 &&
+                header.Bottom<=controller.panels.Parent!.Top,"Settings placement and header bounds");
+            if (width is 624 or 970 or 1040) Screenshot(controller,"toolbar-"+width);
             Check(buttons.Any(b=>b.Text=="XP12 setup") && buttons.All(b=>header.ClientRectangle.Contains(b.Bounds)
                 && buttons.All(other=>other==b || !b.Bounds.IntersectsWith(other.Bounds))),"Setup toolbar overlap");
         }
@@ -901,6 +1043,50 @@ static partial class PresenterTests
         Console.WriteLine("Profile validation, backup, archive, recovery, search and selection passed.");
     }
 
+    static void CheckSavedDisplays(ProfileLibrary profiles)
+    {
+        var old=new Target(211,320,240,(9<<17)|28,6);
+        const string key="X-Plane 12 · TEST";
+        var catalog=new SampleCatalog {Aircraft="TEST",Targets=[old]};
+        var broker=new PanelBroker();
+        using var controller=new PanelController(catalog,broker,()=>{},()=>{},library:profiles);
+        controller.Show();
+        Application.DoEvents();
+        var windows=controller.Windows.ToArray();
+        foreach (var panel in windows) panel.Bind(old);
+        windows[0].SetCrop(new(11,12,100,100));
+        windows[1].SetCrop(new(120,12,100,100));
+        var layout=PanelTemplate.Capture(windows,key);
+        profiles.Create("Offline panel pair",layout);
+        var saved=profiles.Read("Offline panel pair");
+        var expected=Placement.XPlaneKey(key,old);
+        Check(expected!=null && saved.Placements.All(p=>p.SourceKey==expected) &&
+            !saved.Encode().Contains(expected) && !saved.Encode().Contains("G1000"),"Local binding leaked or lost");
+        controller.ApplyLayout(saved);
+        controller.RememberProfile("Offline panel pair",saved);
+        var replacement=old with {Id=731, Updates=1};
+        catalog.Targets=[old,replacement];
+        controller.RestoreSources(Environment.TickCount64);
+        Check(broker.Active.Length==0,"Ambiguous display selected");
+        catalog.Targets=[replacement with {Width=321}];
+        controller.RestoreSources(Environment.TickCount64);
+        Check(broker.Active.Length==0,"Mismatched size selected");
+        catalog.Targets=[replacement];
+        controller.RestoreSources(Environment.TickCount64);
+        Check(broker.Active is [{Users:2,Target.Id:731}] &&
+            controller.Windows.Select(w=>w.Crop).SequenceEqual(layout.Placements.Select(p=>p.Crop)) &&
+            controller.Windows.All(w=>w.ControlsForMfd==null && !w.Flying),"Saved source, crops or input");
+        Check(expected!=Placement.XPlaneKey("X-Plane 12 · OTHER",replacement),"Aircraft mismatch");
+        profiles.Update("Offline panel pair",new(1,[saved.Placements[0] with {SourceKey=null}]));
+        Check(profiles.Read("Offline panel pair").Placements[0].SourceKey==null,"Stale source after update");
+        var instrument=GaugePage.InstrumentFrom("""["Test jet",[["instrument","PFD",1]]]""");
+        Check(instrument!=null && instrument.StartsWith(Placement.Digest("MSFS 2024 · Test jet")) &&
+            DirectRecovery.Unique(instrument,[instrument,null])==instrument &&
+            DirectRecovery.Unique(instrument,[instrument,instrument])==null &&
+            instrument!=GaugePage.InstrumentFrom("""["Test jet",[["instrument","PFD",2]]]"""),"MSFS instrument identity");
+        Console.WriteLine("Local named display restore, new IDs, duplicate crops, ambiguity, seat and export checks passed.");
+    }
+
     // No bridge, network listener, simulator process or fixture in this test.
     static void CheckDesktop()
     {
@@ -909,6 +1095,7 @@ static partial class PresenterTests
         {
             var library = new ProfileLibrary(empty.FullName);
             CheckDesktop(library);
+            CheckSavedDisplays(library);
             var path = Path.Combine(empty.FullName,"Window.json");
             void Load(string data,bool expectMaximized)
             {
@@ -1310,6 +1497,12 @@ static partial class PresenterTests
         DirectRecovery.Advance(proof,broker.Active,choices,prior,now+60);
         Check(proof.Aim==different,"Missed a returning active surface");
         for(int i=0;i<4;i++) sample.SetPixel(11+2*i,1,page.Tile(i));
+        var scratch=new PanelFeed(original with {Id=-1});
+        var lookup=new DirectRecovery.Lookup("test",1,new(128,128),now+900);
+        var restore=new DirectRecovery.Probe(scratch,scratch.Target,different,[page],now+900) {Restore=lookup};
+        DirectRecovery.Accept(restore,broker,different,sample,now);
+        Check(restore.Match.Task.IsCompletedSuccessfully && restore.Verified==different && broker.Active.Length==2 &&
+            scratch.Image==null && feed.Missing,"Restore challenge exposed a preview or changed an active binding");
         DirectRecovery.Accept(proof,broker,peer,sample,now);
         DirectRecovery.Accept(proof,broker,different,sample,now+1100);
         DirectRecovery.Accept(proof with {Pages=[page,page]},broker,different,sample,now);
@@ -1343,9 +1536,13 @@ static partial class PresenterTests
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
-        if (args is ["--direct-rate",var rate,var seconds])
+        if (args.Length==0 || args is ["--insane-only"]) CheckInsane();
+        if (args is ["--insane-only"]) { CheckDirectPixels(); return; }
+        if (args.Length==0 || args is ["--settings-only"]) CheckCaptureSettings();
+        if (args is ["--settings-only"]) return;
+        if (args is ["--direct-rate" or "--four-rate",var rate,var seconds])
         {
-            CheckDirectRate(int.Parse(rate),int.Parse(seconds));
+            CheckDirectRate(int.Parse(rate),int.Parse(seconds),args[0]=="--four-rate");
             return;
         }
         CheckDirectPixels();
@@ -1470,6 +1667,21 @@ static partial class PresenterTests
             a.ClientSize = b.ClientSize = new(806,512);
             copy.SetCrop(new(216,24,182,424));
             copy.ClientSize = new(364,424);
+            var originalFeed=a.Feed;
+            var secondFeed=b.Feed!;
+            var originalSession=source.Session;
+            foreach (int limit in new[]{24,30,16,12})
+            {
+                var previousA=originalFeed.LastFrame;
+                var previousB=secondFeed.LastFrame;
+                new CaptureSettings(limit,30).Apply(source);
+                Until(()=>originalFeed.LastFrame>previousA && secondFeed.LastFrame>previousB,
+                    "Changing capture rate stalled a live feed");
+                Check(source.Session==originalSession && a.Feed==originalFeed && copy.Feed==originalFeed &&
+                    b.Feed==secondFeed && copy.Crop==new Rectangle(216,24,182,424) && a.Live && b.Live,
+                    "Changing rate must preserve sources and independent crops");
+            }
+            Console.WriteLine("Live WARP rate changes with two sources and a duplicate crop passed.");
             Check(a.Crop == a.Native, "Duplicate changed original crop");
             Check(PanelWindow.ToNative(new(0,0,182,212), new(91,0,182,424), copy.Crop) ==
                 new Rectangle(216,24,91,212), "Inverse letterbox/clamp");

@@ -1,5 +1,12 @@
 # Changelog
 
+## OpenGlass 0.3.4
+
+- Capture two to four eligible MSFS desktop sources independently with the updated DLL. Use **MSFS setup → Update module** with MSFS closed.
+- Adjust rates in **Settings** while flying. Balanced targets 16 FPS per eligible source. Lower load shares 12 FPS across sources. The X-Plane 12 plugin rate is independent and the plugin is unchanged.
+- Reconnect uniquely identifiable displays when loading a saved profile on this PC. Save existing profiles again after assigning displays.
+- Select the MSFS installation folder or paste its path, including Xbox app and Microsoft Store installations.
+
 ## OpenGlass 0.3.3
 
 - Reduce the time spent copying and displaying MSFS 2024 instrument images. Request the next waiting source sooner.

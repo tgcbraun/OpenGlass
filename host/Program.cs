@@ -22,7 +22,7 @@ async Task RunHost()
 {
 string Arg(string key,string fallback) => Array.IndexOf(args,key) is int n && n>=0 ?
     args.ElementAtOrDefault(n+1) ?? throw new ArgumentException(key) : fallback;
-Console.WriteLine("OpenGlass 0.3.3 (unofficial) · based on Glass Cockpit DLSS Fix by IFreemz");
+Console.WriteLine("OpenGlass 0.3.4-multi (unofficial) · based on Glass Cockpit DLSS Fix by IFreemz");
 Console.WriteLine("https://github.com/IFreemz/msfs2024-glass-cockpit-dlss-fix");
 bool offlineTest=args.Contains("--offline-test");
 using var instance=new Mutex(true,offlineTest ? @"Local\PanelRelayDirect_Host_WARP" : @"Local\PanelRelayDirect_Host",out var first);
@@ -35,8 +35,12 @@ if (!first)
     Environment.ExitCode = 1;
     return;
 }
-int fps=Math.Clamp(int.Parse(Arg("--fps","12")),1,30);
-int xpFps=Math.Clamp(int.Parse(Arg("--xp-fps",Arg("--fps","30"))),1,30);
+string? settingsPath=offlineTest ? null : CaptureSettings.DefaultPath;
+var defaults=CaptureSettings.Load(settingsPath);
+int fps=Math.Clamp(int.Parse(Arg("--fps",defaults.MsfsFps.ToString())),1,30);
+// Preserve the separate legacy X-Plane window and FlightFactor defaults.
+int xpWindowFps=Math.Clamp(int.Parse(Arg("--fps","12")),1,30);
+int xpFps=Math.Clamp(int.Parse(Arg("--xp-fps",Arg("--fps",defaults.XPlaneFps.ToString()))),1,30);
 int port=int.Parse(Arg("--port","8974"));
 string lan=Arg("--lan","");
 if (lan=="choose")
@@ -57,7 +61,7 @@ string html=Resource("viewer.html").Replace("{{OpenGlassIcon}}",Resource("OpenGl
 int ffPort=int.Parse(Arg("--ff-port","18390"));
 if (ffPort is <1 or >65535) throw new ArgumentOutOfRangeException("--ff-port");
 using var source=new TextureSource(fps,offlineTest,args.Contains("--xp-timing"),args.Contains("--toliss"),ffPort,xpFps,
-    args.Contains("--msfs-metrics"));
+    args.Contains("--msfs-metrics"),xpWindowFps) { SettingsPath=settingsPath };
 var viewers=new System.Collections.Concurrent.ConcurrentDictionary<WebSocket,Viewer>();
 var snapshots=new System.Collections.Concurrent.ConcurrentDictionary<Viewer,byte>();
 void Disconnect(int? id)
@@ -102,7 +106,7 @@ WebApplication CreateServer(IPAddress address,string key,LanService network)
             passes=local ? source.Passes : 0,frames=local ? source.Frames : 0,
             xpFps=source.PanelRate,readbackBytes=local ? source.Native?.LastBytes ?? 0 : 0,
             regionCapture=local && source.Native?.LastPacked==true,
-            toLissLayers=local ? source.ToLissLayers : null,fps,local,lan=network.Enabled,clients=viewers.Count,
+            toLissLayers=local ? source.ToLissLayers : null,fps=source.Native==null ? source.DirectRate : xpWindowFps,local,lan=network.Enabled,clients=viewers.Count,
             targets=source.Targets.Where(t=>local || network.Allows(t.Id)).ToArray(),connected=source.Connected,
             session=source.Session,
             touch=source.Targets.Where(t=>local ? network.Input.Supports(t.Id) : network.CanTap(t.Id)).Select(t=>t.Id).ToArray(),
@@ -164,8 +168,9 @@ WebApplication CreateServer(IPAddress address,string key,LanService network)
                 await ws.SendAsync(frame,frame.Length==0?WebSocketMessageType.Text:WebSocketMessageType.Binary,true,timeout.Token);
                 var msg=await ws.ReceiveAsync(new ArraySegment<byte>(ack),timeout.Token);
                 if(msg.MessageType!=WebSocketMessageType.Text || msg.Count!=1 || ack[0]!=49 || !msg.EndOfMessage) break;
-                bool native=source.Native!=null && !FlightFactor.IsId(id) && !InstrumentWindows.IsWindowId(id);
-                if(frame.Length>0) viewer.Ack(Stopwatch.GetElapsedTime(start).TotalMilliseconds,1000.0/(native?source.PanelRate:fps));
+                int rate=source.Native==null ? source.DirectRate :
+                    FlightFactor.IsId(id) || InstrumentWindows.IsWindowId(id) ? xpWindowFps : source.PanelRate;
+                if(frame.Length>0) viewer.Ack(Stopwatch.GetElapsedTime(start).TotalMilliseconds,1000.0/rate);
             }
         }
         catch(Exception e) when (e is WebSocketException or OperationCanceledException or IOException) {}
@@ -226,7 +231,11 @@ try
         }
         connected=source.Connected;
         network.Prune();
-        if (!rotate) await Task.Delay(viewers.IsEmpty && snapshots.IsEmpty && panels.Active.Length==0 ? 80:8,stop);
+        if (!rotate) {
+            bool idle=viewers.IsEmpty && snapshots.IsEmpty && panels.Active.Length==0 && panels.Lookup==null;
+            bool fast=source.LiveDirect && source.DirectRate==30 && source.Selected>0;
+            await Task.Delay(idle ? 80 : fast ? 2 : 8,stop);
+        }
     }
 }
 catch(OperationCanceledException) when(stop.IsCancellationRequested) {}
@@ -255,18 +264,19 @@ sealed class CapturePump(TextureSource source, PanelBroker panels,CockpitTouch? 
             ? atlas.Views[0].Paused : source.Targets.Any(t=>t.Id==id && t.Paused);
         bool Wanted(int id) => pending.Any(v=>v.Id==id) || local.Any(f=>!f.Lost && !f.Missing && f.Target.Id==id);
         bool direct=source.Simulator=="MSFS 2024";
-        if (direct) recovery?.Poll(local,source.Targets,now);
+        if (direct) recovery?.Poll(local,source.Targets,now,panels.Lookup);
+        source.Direct.SubscribeSmall(direct ? local : []);
         int probe=direct ? recovery?.Requested ?? 0 : 0;
         // One GPU slot shared fairly between different panels. Skip a stalled
         // instrument after 350 ms. Never wait for one viewer to acknowledge another.
-        if (now >= deadline || Paused(source.Selected) || !(source.Selected!=0 && source.Selected==probe || Wanted(source.Selected) ||
+        if (now >= deadline || source.Direct.Assigned(source.Selected) || Paused(source.Selected) || !(source.Selected!=0 && source.Selected==probe || Wanted(source.Selected) ||
             (source.Selected==atlas.Parent && atlas.Views.Any(t=>Wanted(t.Id)))))
         {
             bool timedOut=now >= deadline && source.Selected > 0 && deadline > 0;
             if (timedOut) cursor = source.Selected;
             var ids = pending.Select(v => v.Id).Concat(local.Where(f => !f.Lost && !f.Missing).Select(f => f.Target.Id))
                 .Append(probe)
-                .Select(atlas.Request).Where(id=>id>0 && !FlightFactor.IsId(id) && !Paused(id)).Distinct().Order().ToArray();
+                .Select(atlas.Request).Where(id=>id>0 && !source.Direct.Assigned(id) && !FlightFactor.IsId(id) && !Paused(id)).Distinct().Order().ToArray();
             source.Selected = ids.FirstOrDefault(id => id > cursor, ids.FirstOrDefault());
             if (direct && source.Selected!=0) source.Metrics?.Request(timedOut);
             deadline = now + 350;
@@ -333,6 +343,18 @@ sealed class CapturePump(TextureSource source, PanelBroker panels,CockpitTouch? 
             if (Wanted(current)) Deliver(bitmap,current,now,local,pending);
             else bitmap.Dispose();
         }
+        if (direct)
+            for (int i=0;i<CaptureChannel.SlotCount;i++) {
+                var frame=source.Direct.ReadSmall(i,out var t);
+                if (frame==null || t==null) continue;
+                var active=source.Targets.FirstOrDefault(x=>x.Id==t.Id);
+                if (active==null || !local.Any(f=>!f.Lost && !f.Missing && ReferenceEquals(f.Target,t) && f.Matches(active))) {
+                    frame.Dispose();
+                    continue;
+                }
+                recovery?.Observe(panels,active,frame,now);
+                Deliver(frame,t.Id,now,local,pending);
+            }
         // FlightFactor sockets run independently. A stalled DU must never hold
         // the GPU slot or delay another socket waiting for an acknowledgement.
         if (source.RemoteDisplays is { } remote)

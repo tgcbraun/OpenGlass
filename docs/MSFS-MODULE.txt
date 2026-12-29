@@ -1,7 +1,8 @@
 OpenGlass.Capture.dll | MSFS 2024 instrument capture
 
-OpenGlass 0.3.3 keeps the 0.3.1 capture module. If it already works,
-exit OpenGlass and launch the new app. Leave MSFS and version.dll alone.
+With MSFS fully closed, use OpenGlass 0.3.4-multi > MSFS setup > Update
+module, then Recheck. The new DLL supports independent desktop captures.
+Older modules still use the shared limit. Lower load restores shared capture.
 
 What does this file do?
 OpenGlass uses this module to read the instrument images that MSFS renders
@@ -41,9 +42,11 @@ Keep the original backup. Recheck using the previous OpenGlass app.
 
 Using the Xbox app or Microsoft Store?
 OpenGlass checks registered locations and Xbox libraries on fixed drives.
-If needed, use Manage > Files > Browse in the Xbox app. Select the local
-FlightSimulator2024.exe in OpenGlass, usually under Content. Leave
-WindowsApps and permissions alone.
+If needed, use Manage > Files > Browse in the Xbox app. In MSFS setup,
+choose Select folder and select Content or its parent. You can also paste
+a folder or FlightSimulator2024.exe path and click Recheck. Setup checks
+the Store registration if executable details are unavailable. Leave
+WindowsApps and permissions alone. Some installations block DLL writes.
 
 Can I start OpenGlass with MSFS?
 Yes. The option starts off. Keep the extracted folder in its permanent

@@ -141,9 +141,10 @@ sealed partial class PanelController
     {
         if (source is not TextureSource live) return;
         var rates=new ToolStripMenuItem("X-Plane panel rate");
-        foreach (int fps in new[] { 10,15,20,25,30,live.PanelRate }.Distinct().Order())
+        foreach (int fps in CaptureSettings.PanelRates(live.PanelRate))
         {
             var item=new ToolStripMenuItem($"{fps} fps") { Checked=live.PanelRate==fps };
+            rates.DropDownOpening+=(_,_)=>item.Checked=live.PanelRate==fps;
             item.Click+=(_,_)=>{
                 live.PanelRate=fps;
                 foreach (ToolStripMenuItem option in rates.DropDownItems) option.Checked=option==item;
@@ -160,6 +161,7 @@ sealed partial class PanelController
         using var menu = new ContextMenuStrip();
         menu.Items.Add("Open browser",null,(_,_) => browser());
         menu.Items.Add("MSFS setup",null,(_,_) => ShowMsfsSetup(null,source));
+        menu.Items.Add("Settings",null,(_,_) => ShowSettings(null,source));
         AddPanelRate(menu,source);
         if (network != null) menu.Items.Add("LAN sharing",null,(_,_) => ShowNetwork(null,source,network));
         menu.Items.Add("Exit host",null,(_,_) => exit());

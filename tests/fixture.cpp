@@ -13,7 +13,8 @@ using u64=uint64_t;
 #pragma comment(lib,"user32.lib")
 #define CHECK(hr) do { HRESULT result=(hr); if (FAILED(result)) {printf("D3D12 error %08lx at line %d\n",result,__LINE__);return 1;} } while(0)
 int main(int argc, char** argv) {
-    const bool sheets = argc == 3 && !strcmp(argv[1],"--warp") && !strcmp(argv[2],"--sheets");
+    const bool four = argc == 3 && !strcmp(argv[1],"--warp") && !strcmp(argv[2],"--four");
+    const bool sheets = four || (argc == 3 && !strcmp(argv[1],"--warp") && !strcmp(argv[2],"--sheets"));
     DWORD unused{};
     GetFileVersionInfoSizeW(L"version.dll",&unused);
     ComPtr<IDXGIFactory4> factory;
@@ -51,12 +52,12 @@ int main(int argc, char** argv) {
     ComPtr<ID3D12Fence> done;
     CHECK(device->CreateFence(0,D3D12_FENCE_FLAG_NONE,IID_PPV_ARGS(&done)));
     ComPtr<ID3D12DescriptorHeap> heap;
-    D3D12_DESCRIPTOR_HEAP_DESC hd{D3D12_DESCRIPTOR_HEAP_TYPE_RTV,2};
+    D3D12_DESCRIPTOR_HEAP_DESC hd{D3D12_DESCRIPTOR_HEAP_TYPE_RTV,four ? 4u : 2u};
     CHECK(device->CreateDescriptorHeap(&hd,IID_PPV_ARGS(&heap)));
     auto rtv = heap->GetCPUDescriptorHandleForHeapStart();
     // Keep the unaligned pitch regression case. Optional two-sheet workload
     // uses the same dimensions and format as the Direct performance trace.
-    const UINT w=sheets ? 2048 : 806, h=sheets ? 2048 : 512;
+    const UINT w=four ? 768 : sheets ? 2048 : 806, h=four ? 768 : sheets ? 2048 : 512;
     D3D12_RESOURCE_DESC d{D3D12_RESOURCE_DIMENSION_TEXTURE2D,0,w,h,1,5,DXGI_FORMAT_R8G8B8A8_UNORM,
         {1,0},D3D12_TEXTURE_LAYOUT_UNKNOWN,D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET};
     D3D12_HEAP_PROPERTIES hp{D3D12_HEAP_TYPE_DEFAULT};
@@ -78,6 +79,22 @@ int main(int argc, char** argv) {
     otherRtv.ptr+=device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
     device->CreateShaderResourceView(other.Get(),nullptr,otherView);
     device->CreateRenderTargetView(other.Get(),nullptr,otherRtv);
+    ComPtr<ID3D12Resource> extra[2];
+    D3D12_CPU_DESCRIPTOR_HANDLE extraRtv[2]{};
+    HANDLE timer=nullptr;
+    if (four) {
+        timer=CreateWaitableTimerExW(nullptr,nullptr,2,TIMER_ALL_ACCESS);
+        for (int i=0;i<2;++i) {
+            d.Format=i ? DXGI_FORMAT_B8G8R8A8_UNORM : DXGI_FORMAT_R8G8B8A8_UNORM;
+            CHECK(device->CreateCommittedResource(&hp,D3D12_HEAP_FLAG_NONE,&d,read,nullptr,IID_PPV_ARGS(&extra[i])));
+            auto srv=views->GetCPUDescriptorHandleForHeapStart();
+            srv.ptr+=(i+2)*device->GetDescriptorHandleIncrementSize(hd.Type);
+            extraRtv[i]=rtv;
+            extraRtv[i].ptr+=(i+2)*device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
+            device->CreateShaderResourceView(extra[i].Get(),nullptr,srv);
+            device->CreateRenderTargetView(extra[i].Get(),nullptr,extraRtv[i]);
+        }
+    }
     puts("Panel Relay offline fixture started");
     for (u64 frame=1;frame<=(sheets ? 10000u : 1800u);++frame) {
         CHECK(alloc->Reset());
@@ -103,6 +120,14 @@ int main(int argc, char** argv) {
         list->ClearRenderTargetView(otherRtv,colors[1],1,&cursor);
         std::swap(b.Transition.StateBefore,b.Transition.StateAfter);
         list->ResourceBarrier(1,&b);
+        if (four) for (int i=0;i<2;++i) {
+            b.Transition={extra[i].Get(),0,read,D3D12_RESOURCE_STATE_RENDER_TARGET};
+            list->ResourceBarrier(1,&b);
+            list->ClearRenderTargetView(extraRtv[i],colors[i ? 4 : 2],0,nullptr);
+            list->ClearRenderTargetView(extraRtv[i],colors[5],1,&cursor);
+            std::swap(b.Transition.StateBefore,b.Transition.StateAfter);
+            list->ResourceBarrier(1,&b);
+        }
         CHECK(list->Close());
         ID3D12CommandList* cmds[]={list.Get()};
         queue->ExecuteCommandLists(1,cmds);
@@ -110,7 +135,13 @@ int main(int argc, char** argv) {
         CHECK(queue->Signal(done.Get(),frame));
         // The lab owns its command allocator and must wait before reusing it.
         CHECK(done->SetEventOnCompletion(frame,nullptr));
-        Sleep(sheets ? 12 : 32);
+        if (timer) {
+            LARGE_INTEGER delay{};
+            delay.QuadPart=-210000;
+            if (!SetWaitableTimer(timer,&delay,0,nullptr,nullptr,FALSE)) return 1;
+            WaitForSingleObject(timer,INFINITE);
+        } else Sleep(sheets ? 12 : 32);
     }
+    if (timer) CloseHandle(timer);
     if (window) DestroyWindow(window);
 }

@@ -10,6 +10,9 @@ sealed class TextureSource : IDisposable, IPanelCatalog
     internal FlightFactor? RemoteDisplays { get; }
     internal PanelAtlas Atlas { get; } = new();
     internal CaptureChannel? Native => active == xp ? xp : null;
+    internal CaptureChannel Direct => direct;
+    internal string? SettingsPath { get; init; }
+    internal int DirectRate { get=>direct.Rate; set=>direct.Rate=Math.Clamp(value,1,30); }
     internal int PanelRate { get=>xp.Rate; set=>xp.Rate=Math.Clamp(value,1,30); }
     readonly ToLissCheck? check;
     internal ToLissCheck? Comparison => check;
@@ -103,7 +106,7 @@ sealed class TextureSource : IDisposable, IPanelCatalog
     public string Aircraft => active == xp ? xp.Model : "";
 
     public TextureSource(int fps, bool offlineTest, bool timing = false, bool toliss = false, int ffPort = 18390,
-        int? xpFps = null, bool measureDirect = false)
+        int? xpFps = null, bool measureDirect = false, int? xpWindowFps = null)
     {
         offline = offlineTest;
         direct = new(fps,offline,false);
@@ -111,7 +114,7 @@ sealed class TextureSource : IDisposable, IPanelCatalog
         if (toliss) check = new();
         try { xp = new(xpFps ?? fps,offline,true,toliss ? 2 : timing ? 1 : 0); }
         catch { direct.Dispose(); throw; }
-        if (!offline) { windows = new(fps); RemoteDisplays = new(fps,ffPort); }
+        if (!offline) { windows = new(xpWindowFps ?? fps); RemoteDisplays = new(xpWindowFps ?? fps,ffPort); }
     }
 
     public Bitmap? Poll(bool wanted, Slice[]? slices = null)

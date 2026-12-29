@@ -34,6 +34,7 @@ tests/xplane.mjs
 tests/xplane-rate.mjs
 host/BuildIcon.ps1
 host/Dashboard.cs
+host/CaptureSettings.cs
 host/OpenGlass.ico
 host/OpenGlass.svg
 host/PanelRelay.csproj

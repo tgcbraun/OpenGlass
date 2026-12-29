@@ -27,6 +27,7 @@ try {
         (command!=="j" || (t.flags>>>17)>=90));
     }
     assert.equal(views.length,total);
+    assert.equal((await state()).fps,12,"Keep the legacy X-Plane window and FlightFactor limit");
     for(const group of [views.slice(0,2),views]){
       const bytes=group.reduce((sum,t)=>sum+4*t.width*t.height,0);
       const counts=group.map(()=>0);
