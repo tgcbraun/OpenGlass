@@ -122,7 +122,7 @@ try {
   const auth="?k="+match[1];
   const html=await (await fetch(base)).text();
   assert(html.includes("OpenGlass attitude indicator") && !html.includes("{{OpenGlassIcon}}"));
-  assert(html.includes("OpenGlass 0.3.5-dev") && html.includes("Glass Cockpit DLSS Fix by IFreemz"));
+  assert(html.includes("OpenGlass 0.3.6") && html.includes("Glass Cockpit DLSS Fix by IFreemz"));
   new Function(html.split("<script>")[1].split("</script>")[0]);
   for(const local of [true,false])for(const role of [43,49,0])
     await checkTouch(html.split("<script>")[1].split("</script>")[0],local,role);

@@ -1,7 +1,7 @@
 OpenGlass.Capture.dll | MSFS 2024 instrument capture
 
-From 0.3.4, keep your installed module. For an older build, with MSFS
-fully closed, use OpenGlass 0.3.5-dev > MSFS setup > Update module,
+From 0.3.4 or 0.3.5, keep your installed module. For an older build, with MSFS
+fully closed, use OpenGlass 0.3.6 > MSFS setup > Update module,
 then Recheck. The 0.3.4 DLL supports independent desktop captures.
 Older modules still use the shared limit. Lower load restores shared capture.
 
@@ -12,7 +12,7 @@ If you only use X-Plane, skip this file.
 
 Why does the installed copy have a different name?
 MSFS looks for version.dll at startup. The OpenGlass module uses that name
-beside FlightSimulator2024.exe so it can load with the simulator. Renaming
+in the folder containing FlightSimulator2024.exe so it can load with the simulator. Renaming
 the installed copy to OpenGlass.Capture.dll would prevent it from loading.
 Setup leaves the Windows system copy of version.dll alone.
 
@@ -42,7 +42,8 @@ backup from the update back into the simulator folder as version.dll.
 Keep the original backup. Recheck using the previous OpenGlass app.
 
 Using the Xbox app or Microsoft Store?
-OpenGlass checks registered locations and Xbox libraries on fixed drives.
+OpenGlass resolves the registered game directory across drives. If both
+Steam and Xbox are installed, check which folder is selected.
 If needed, use Manage > Files > Browse in the Xbox app. In MSFS setup,
 choose Select folder and select Content or its parent. You can also paste
 a folder or FlightSimulator2024.exe path and click Recheck. Setup checks

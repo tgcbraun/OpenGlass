@@ -1,11 +1,11 @@
-OpenGlass 0.3.5-dev
+OpenGlass 0.3.6
 Cockpit displays for MSFS 2024 and experimental X-Plane 12 on Windows x64
 
 OpenGlass shows the aircraft's own instrument images on other monitors or in
 a browser. The E-Jet MFD and 777 checklist accept taps. Check it parked before using
 your layout. This experimental software is for simulation only.
 
-UPDATING FROM 0.3.4
+UPDATING FROM 0.3.4 OR 0.3.5
 
 Save your profile and exit the old host from the tray. Extract the whole
 ZIP separately and run OpenGlass.exe. Keep both simulator components.
@@ -16,7 +16,7 @@ Reduced desktop windows filter fine details. Use 1:1 for native pixels.
 UPDATING FROM 0.3.1 THROUGH 0.3.3
 
 Save your profile and exit OpenGlass from the tray. Extract the complete
-0.3.5-dev ZIP to a new folder and run OpenGlass.exe. With MSFS fully
+0.3.6 ZIP to a new folder and run OpenGlass.exe. With MSFS fully
 closed, use MSFS setup > Update module for independent capture. Recheck
 for an exact match before starting MSFS. Keep the 0.3.1 XP12 plugin.
 For rollback, close MSFS, exit OpenGlass, then use the previous app's
@@ -168,7 +168,7 @@ LevelUp 737 users can continue with 3D panel lit and duplicate crops.
 
 ToLiss A319 and A321ceo/neo (experimental, offline tests only)
 
-1. Use the 0.3.1 plugin with the 0.3.5-dev host. Load the powered 3D cockpit
+1. Use the 0.3.1 plugin with the 0.3.6 host. Load the powered 3D cockpit
    with pop-outs closed. Wait for the A319, A321 or A21N code to settle.
 2. Select a panel or use + Add. Choose the ToLiss captain PFD and ND.
    The seven named views use the A320 crops. Verify each seat and edge.
@@ -177,7 +177,7 @@ ToLiss A319 and A321ceo/neo (experimental, offline tests only)
 
 ToLiss A330-900 v1.3 (experimental)
 
-1. Use the 0.3.1 plugin and 0.3.5-dev host at normal resolution. Let the
+1. Use the 0.3.1 plugin and 0.3.6 host at normal resolution. Let the
    3D cockpit finish loading before starting OpenGlass. Leave pop-outs closed.
 2. Select a panel or use + Add. Choose A330-900 Captain PFD, Captain ND,
    First officer PFD or ND, Upper ECAM or Lower ECAM. All six are view only.

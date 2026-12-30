@@ -16,7 +16,7 @@ try {
         throw 'Graphics build changed. Publish the matching desktop host before packaging.'
     }
     $version = (Get-Item -LiteralPath $exe).VersionInfo.ProductVersion.Split('+')[0]
-    if ($version -ne '0.3.5-dev') { throw "Unexpected host version $version" }
+    if ($version -ne '0.3.6') { throw "Unexpected host version $version" }
     $name = Join-Path $PWD "OpenGlass-$version-win-x64.zip"
     $entries = [ordered]@{'OpenGlass.exe'=$exe; $modulePath=$module
         'Module/README.txt'='docs/MSFS-MODULE.txt'

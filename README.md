@@ -13,9 +13,13 @@ Put your aircraft’s own cockpit displays on extra monitors, a tablet or a phon
 3. Load a powered aircraft and select a source in OpenGlass. Check the instrument and seat in the full preview. Drag a rectangle around the instrument and move its window to another display.
 4. If one image contains several instruments, use **Duplicate** and give each window its own crop. **Save as** keeps the layout. **Fly** hides the editor. Use **Ctrl+Alt+F9** to return to Edit with the default shortcut.
 
-**Upgrading to 0.3.5?** Exit the previous app and extract the full ZIP to a new folder. The tested build displays **0.3.5-dev**. Keep the 0.3.4 MSFS module and the 0.3.1 X-Plane plugin. If upgrading from 0.3.3 or earlier, close MSFS and choose **MSFS setup → Update module → Recheck** to enable independent capture. Update the optional startup path if needed.
+**Upgrading to 0.3.6?** Exit the previous app and extract the full ZIP to a new folder. Keep the 0.3.4 MSFS module and the 0.3.1 X-Plane plugin. If upgrading from 0.3.3 or earlier, close MSFS and choose **MSFS setup → Update module → Recheck** to enable independent capture. Update the optional startup path if needed.
 
-## What’s new in 0.3.5
+## What’s new in 0.3.6
+
+MSFS setup can now find Xbox app and Microsoft Store installations when Windows registers the game on one drive and stores its files on another. If Steam is also installed, check which folder is selected. For Xbox, choose the game's **Content** folder or its parent, then click **Recheck**. Keep an existing matching module.
+
+### Included from 0.3.5
 
 Reduced desktop windows smooth fine text, ticks and diagonal lines. Choose **1:1** for native detail. MSFS setup improves Xbox app and Microsoft Store folder verification and shows manual steps when verification or installation fails. Never overwrite an existing DLL.
 

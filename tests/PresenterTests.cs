@@ -645,6 +645,7 @@ static partial class PresenterTests
 
     static void CheckMsfsSetup()
     {
+        CheckPackagePaths();
         var root=Directory.CreateTempSubdirectory("OpenGlass-Setup-");
         try
         {
@@ -656,11 +657,18 @@ static partial class PresenterTests
             MsfsSetup.Identity Steam(string f) => f==exe ? MsfsSetup.Identity.Verified : MsfsSetup.Identity.PublisherMismatch;
             bool blockCopy=false;
             FileStream? copyLock=null;
+            // Exercise the real metadata checks and backup logic without editing
+            // executable bytes. Only the two old-build text fixtures borrow metadata.
+            const string previous="previous test build", changedBuild="changed after review";
+            var original=Path.Combine(AppContext.BaseDirectory,"Module",MsfsSetup.BundledFile);
+            FileVersionInfo ModuleInfo(string file) => file==dest && new FileInfo(file).Length<64 &&
+                File.ReadAllText(file) is previous or changedBuild
+                    ? FileVersionInfo.GetVersionInfo(original) : FileVersionInfo.GetVersionInfo(file);
             var service=new MsfsSetup(root.FullName,()=>{
                 // Simulate a copy failure after the package hash check.
                 if (blockCopy) copyLock??=File.Open(bundled,FileMode.Open,FileAccess.Read,FileShare.None);
                 return running;
-            },Steam);
+            },Steam,ModuleInfo);
             var drive=root.CreateSubdirectory("TestDrive").FullName;
             string MakeSim(params string[] parts) {
                 var location=Directory.CreateDirectory(Path.Combine([drive,..parts])).FullName;
@@ -783,7 +791,7 @@ static partial class PresenterTests
             Check(service.Install(folder).State==MsfsSetup.State.Conflict && !File.Exists(dest),"Direct under another name");
             File.WriteAllText(dxgi,"unrelated");
             var checks=0;
-            var race=new MsfsSetup(root.FullName,()=>++checks>1,Steam);
+            var race=new MsfsSetup(root.FullName,()=>++checks>1,Steam,ModuleInfo);
             Check(!race.Install(folder).CanInstall && checks==2 && !File.Exists(dest) &&
                 !Directory.EnumerateFiles(folder,"*.tmp").Any(),"Simulator launch during copy");
             File.WriteAllText(dest,"existing");
@@ -870,9 +878,8 @@ static partial class PresenterTests
             Screenshot(dialog,"rc-msfs-installed");
             Check(install.Text=="Up to date" && !tip.Visible && !manualHeading.Visible && dialog.Height==compact,
                 "Identical module must not offer an update or manual install steps");
-            // Give the temporary copy different bytes while preserving its
-            // Windows product metadata, like two builds of Direct 0.2.
-            File.AppendAllText(dest,"previous test build");
+            File.Delete(dest);
+            File.WriteAllText(dest,previous);
             var old=File.ReadAllBytes(dest);
             var pending=service.Check(folder);
             Check(!pending.CanInstall && pending.CanUpdate && pending.State==MsfsSetup.State.OtherBuild,
@@ -893,7 +900,8 @@ static partial class PresenterTests
             File.WriteAllText(other,"other");
             Check(service.Update(folder,reviewed).State==MsfsSetup.State.Conflict && Untouched(),"Conflicting capture blocks update");
             File.Delete(other);
-            File.AppendAllText(bundled,"bad package");
+            File.Delete(bundled);
+            File.WriteAllText(bundled,"bad package");
             Check(service.Update(folder,reviewed).State==MsfsSetup.State.Unavailable && Untouched(),"Damaged bundle blocks update");
             File.Copy(Path.Combine(AppContext.BaseDirectory,"Module",MsfsSetup.BundledFile),bundled,true);
             using (var locked=File.Open(dest,FileMode.Open,FileAccess.Read,FileShare.Read))
@@ -908,7 +916,7 @@ static partial class PresenterTests
             ClickSetup(recheck,WaitForResult);
             Check(install.Enabled && install.Text=="Update module","Recheck the correct folder before updating");
             Screenshot(dialog,"rc-msfs-update");
-            File.AppendAllText(dest,"changed after review");
+            File.WriteAllText(dest,changedBuild);
             var changed=File.ReadAllBytes(dest);
             ClickSetup(install,WaitForResult);
             Check(!install.Enabled && File.ReadAllBytes(dest).SequenceEqual(changed) && Backups().Length==0,
@@ -937,6 +945,22 @@ static partial class PresenterTests
         }
         finally { root.Delete(true); }
         Console.WriteLine("MSFS setup passed install, update, conflict, locking, race, backup, restore and dialog checks.");
+    }
+
+    // Exercise Windows directory handles without touching a simulator or creating a DLL.
+    static void CheckPackagePaths()
+    {
+        var root=Directory.CreateTempSubdirectory("OpenGlass-Paths-");
+        try {
+            var content=root.CreateSubdirectory(@"XboxGames\Game\Content").FullName;
+            var store=root.CreateSubdirectory(@"WindowsApps\Microsoft.Limitless").FullName;
+            Check(string.Equals(MsfsSetup.FinalDirectory(content),content,StringComparison.OrdinalIgnoreCase) &&
+                MsfsSetup.PackageDirectory(content)==content,"Resolve the physical Xbox directory");
+            Check(MsfsSetup.PackageDirectory(store)==null &&
+                MsfsSetup.PackageDirectory(Path.Combine(store,"absent"))==null,
+                "Reject protected or unavailable package paths");
+        } finally { root.Delete(true); }
+        Console.WriteLine("Xbox package directory and WindowsApps protection checks passed.");
     }
 
     // No windows shown, no simulator or live mapping. Check the actual dialog
@@ -1679,6 +1703,7 @@ static partial class PresenterTests
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
+        if (args is ["--package-paths"]) { CheckPackagePaths(); return; }
         if (args is ["--xp-crops"]) { CheckFlightCrops(); CheckPanelComparison(); return; }
         if (args is ["--desktop-only"]) { CheckDesktop(); return; }
         if (args is ["--paint-rate"]) { CheckPaintRate(); return; }

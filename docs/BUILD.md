@@ -1,4 +1,4 @@
-# Rebuild OpenGlass 0.3.5-dev
+# Rebuild OpenGlass 0.3.6
 
 This host update keeps the 0.3.4 Direct module and 0.3.1 X-Plane plugin. At 16 FPS and above, two to four desktop feeds of at most 1,048,576 pixels each use separate transfer buffers, fences and sequence numbers. Each has a 64 MiB/s nominal limit and one pending copy. Older peers, large sheets, browser-only sources and recovery probes use the original shared channel. Lower load returns to a shared 12 FPS. Insane (30) remains session-only.
 
@@ -10,7 +10,7 @@ The optional Direct counters report the current rate and the number of rate chan
 
 The Direct host copies the complete image into an owned bitmap and swaps RGBA channels during that copy. The sequence must remain stable through the copy. A successful multi-view delivery lets the next request go out before the normal polling delay. One pending UI notification wakes the desktop for new Direct pixels. The timer still handles expiry, disconnects and X-Plane.
 
-With MSFS and OpenGlass closed, run the full suite below first. For an optional desktop benchmark, run the following command in the same directory as Verify.ps1.
+With MSFS and OpenGlass closed, run the full suite below first. By default it tests the rebuilt native files. For the 0.3.6 host-only release, add `-NativePackage <absolute-path-to-extracted-OpenGlass-folder>` to `Verify.ps1 -Full` in a scratch copy. This verifies the three native SHA-256 hashes from 0.3.5 and uses those exact files for the tests and package. For an optional desktop benchmark, run the following command in the same directory as Verify.ps1.
 
 ~~~powershell
 dotnet run --project tests/PresenterTests.csproj -c Release -- --direct-rate 12 60
@@ -32,7 +32,7 @@ Build xplane/build.ps1 before publishing. The Windows resource identifies the XP
 
 The cursor path accepts mouse movement over live pixels in an interactive panel. The browser uses the same stream and touch authorization as a tap. Each viewer keeps one pending position and replaces it on faster moves. The host briefly reuses a verified connection for motion on the same viewer and source. A device change, page reload or expiry requires another match. Only a WASM instrument canvas receives these button-free mousemove events. Clicks preempt movement and always require independent proof.
 
-The 0.3.5-dev host uses the [MSFS 2024 Coherent GT debugger](https://docs.flightsimulator.com/msfs2024/html/6_Programming_APIs/JavaScript/Coherent_GT_Debugger.htm) for experimental instrument input. The Direct producer also supports the original v2 mapping. The local development interface may be unavailable on another installation or change in a future update. The desktop and browser send the same source coordinates. No desktop screenshot, pointer movement, foreground switch or calibration is required.
+The 0.3.6 host uses the [MSFS 2024 Coherent GT debugger](https://docs.flightsimulator.com/msfs2024/html/6_Programming_APIs/JavaScript/Coherent_GT_Debugger.htm) for experimental instrument input. The Direct producer also supports the original v2 mapping. The local development interface may be unavailable on another installation or change in a future update. The desktop and browser send the same source coordinates. No desktop screenshot, pointer movement, foreground switch or calibration is required.
 
 On a tap, `GaugePage` checks that the IPv4 listener on port 19999 belongs to FlightSimulator2024. The host connects on loopback only, filters the page list to the stock VCockpit instrument document and runs the embedded `GaugeAgent.js` with numeric arguments. The browser has no access to the debugger, page IDs, URLs or script selection through OpenGlass. Keep the simulator debugger private. Offline fixtures exercise the matching and input logic without connecting to a running simulator.
 

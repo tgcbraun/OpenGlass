@@ -1,5 +1,11 @@
 # Changelog
 
+## OpenGlass 0.3.6
+
+- Fix **Xbox folder mismatch** when the Microsoft Store registration points to a different drive from the Xbox game folder.
+- Recognize the running Xbox edition when Steam is also installed. Keep protected folders and user-selected links blocked.
+- Keep the MSFS module from 0.3.4 or 0.3.5 and the existing X-Plane 12 plugin.
+
 ## OpenGlass 0.3.5
 
 - Smooth reduced desktop displays while keeping native detail at 1:1 and preserving crop and touch coordinates.

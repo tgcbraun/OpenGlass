@@ -1,4 +1,4 @@
-OpenGlass 0.3.5-dev     /     Windows x64     /     Free for flight simulation
+OpenGlass 0.3.6     /     Windows x64     /     Free for flight simulation
 =========================================================================
 
 Extract the entire ZIP into its own folder outside both simulators.
@@ -6,7 +6,7 @@ Keep the files together. OpenGlass.exe includes the .NET runtime.
 Use one host and one active simulator. There is no simulator picker.
 If you are upgrading, save your profile and exit the old host from the tray.
 
-From 0.3.4, keep the installed MSFS module and XP12 plugin. Run the new
+From 0.3.4 or 0.3.5, keep the installed MSFS module and XP12 plugin. Run the new
 OpenGlass.exe. To roll back, exit from the tray and reopen the old app.
 Update optional startup with MSFS closed if you change app folders.
 
@@ -31,7 +31,7 @@ MSFS 2024 first installation
    Microsoft Store, select the game's Content folder or its parent.
 3. Choose Install module or, for a recognized earlier build, Update module.
    Already up to date? Skip this step. Setup copies OpenGlass.Capture.dll
-   as version.dll next to the game executable. An update keeps a .bak file.
+   as version.dll in the game executable folder. An update keeps a .bak file.
    If a different add-on owns version.dll, stop. See Module/README.txt.
 4. Start MSFS normally. No Community package, ReShade or recurring admin
    approval is part of the OpenGlass workflow. Keep Windows protections on.

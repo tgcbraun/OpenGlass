@@ -1,4 +1,5 @@
 using Microsoft.Win32;
+using Microsoft.Win32.SafeHandles;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Reflection;
@@ -27,13 +28,17 @@ sealed class MsfsSetup
     readonly Func<bool> running;
     internal enum Identity { Verified, PublisherMismatch, NoRegistration, DifferentFolder }
     readonly Func<string,Identity> simulatorFile;
+    readonly Func<string,FileVersionInfo> moduleInfo;
 
-    internal MsfsSetup() : this(AppContext.BaseDirectory,Running,IsSimulator) {}
-    internal MsfsSetup(string root,Func<bool> isRunning,Func<string,Identity> validate)
+    internal MsfsSetup() : this(AppContext.BaseDirectory) {}
+    internal MsfsSetup(string root) : this(root,Running,IsSimulator) {}
+    internal MsfsSetup(string root,Func<bool> isRunning,Func<string,Identity> validate,
+        Func<string,FileVersionInfo>? readModuleInfo=null)
     {
         bundled=Path.Combine(root,"Module",BundledFile);
         running=isRunning;
         simulatorFile=validate;
+        moduleInfo=readModuleInfo ?? FileVersionInfo.GetVersionInfo;
     }
 
     internal static bool FileError(Exception e) => e is IOException or UnauthorizedAccessException or
@@ -81,7 +86,11 @@ sealed class MsfsSetup
             try { if (processes.Length==1) active=Path.GetDirectoryName(processes[0].MainModule?.FileName); }
             finally { foreach (var p in processes) p.Dispose(); }
         } catch (Exception e) when (FileError(e)) {}
-        yield return active;
+        // A running Xbox edition can report the protected registration alias
+        // even though the game is installed in a different drive's Xbox library.
+        if (active!=null && ProtectedFolder(active))
+            foreach (var registered in XboxFolders(RegisteredFolders(),[])) yield return registered;
+        else yield return active;
         try { if (File.Exists(Preference)) saved=File.ReadAllText(Preference); }
         catch (Exception e) when (FileError(e)) {}
         yield return saved;
@@ -103,6 +112,39 @@ sealed class MsfsSetup
     [DllImport("kernelbase.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]
     internal static extern int GetPackagePathByFullName2(string name,int kind,ref uint length,StringBuilder? path);
 
+    [DllImport("kernel32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]
+    static extern SafeFileHandle CreateFileW(string path,uint access,FileShare share,nint security,
+        FileMode mode,uint flags,nint template);
+    [DllImport("kernel32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]
+    static extern uint GetFinalPathNameByHandleW(SafeFileHandle file,StringBuilder path,uint size,uint flags);
+
+    // Only resolve directories supplied by the OS for Microsoft.Limitless.
+    // Never follow a user-selected link or use WindowsApps as an install target.
+    internal static string? PackageDirectory(string registered)
+    {
+        if (!ProtectedFolder(registered)) return registered;
+        var path=FinalDirectory(registered);
+        return path!=null && LocalPath(path) && !ProtectedFolder(path) ? path : null;
+    }
+
+    internal static string? FinalDirectory(string registered)
+    {
+        const uint directory=0x02000000; // FILE_FLAG_BACKUP_SEMANTICS
+        using var handle=CreateFileW(registered,0,FileShare.ReadWrite|FileShare.Delete,
+            0,FileMode.Open,directory,0);
+        if (handle.IsInvalid) return null;
+        var buffer=new StringBuilder(512);
+        uint count=GetFinalPathNameByHandleW(handle,buffer,(uint)buffer.Capacity,0);
+        if (count>=buffer.Capacity && count<=32768) {
+            buffer.EnsureCapacity((int)count);
+            count=GetFinalPathNameByHandleW(handle,buffer,(uint)buffer.Capacity,0);
+        }
+        if (count==0 || count>=buffer.Capacity) return null;
+        string path=buffer.ToString();
+        if (!path.StartsWith(@"\\?\",StringComparison.Ordinal)) return null;
+        return path[4..];
+    }
+
     static List<string> RegisteredFolders()
     {
         const string family="Microsoft.Limitless_8wekyb3d8bbwe";
@@ -123,8 +165,9 @@ sealed class MsfsSetup
                         uint size=0;
                         if (GetPackagePathByFullName2(package,kind,ref size,null)!=more || size is 0 or >32768) continue;
                         var path=new StringBuilder((int)size);
-                        if (GetPackagePathByFullName2(package,kind,ref size,path)==0 && path.Length>0)
-                            result.Add(path.ToString());
+                        if (GetPackagePathByFullName2(package,kind,ref size,path)==0 && path.Length>0 &&
+                            PackageDirectory(path.ToString()) is string folder)
+                            result.Add(folder);
                     }
                 }
             } finally { Marshal.FreeHGlobal(buffer); }
@@ -232,9 +275,9 @@ sealed class MsfsSetup
 
     // Both generations shipped with the same version number. Identify the
     // standalone builds explicitly, excluding the separate ReShade add-on.
-    static bool OurModule(string path)
+    bool OurModule(string path)
     {
-        var info=FileVersionInfo.GetVersionInfo(path);
+        var info=moduleInfo(path);
         return info.InternalName=="panel-relay-direct" && info.CompanyName=="IFreemz" &&
             (info.ProductName,info.OriginalFilename) is
                 ("OpenGlass (unofficial)",BundledFile) or ("Panel Relay Direct (unofficial)","dxgi.dll");

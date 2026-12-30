@@ -22,7 +22,7 @@ async Task RunHost()
 {
 string Arg(string key,string fallback) => Array.IndexOf(args,key) is int n && n>=0 ?
     args.ElementAtOrDefault(n+1) ?? throw new ArgumentException(key) : fallback;
-Console.WriteLine("OpenGlass 0.3.5-dev (unofficial) · based on Glass Cockpit DLSS Fix by IFreemz");
+Console.WriteLine("OpenGlass 0.3.6 (unofficial) · based on Glass Cockpit DLSS Fix by IFreemz");
 Console.WriteLine("https://github.com/IFreemz/msfs2024-glass-cockpit-dlss-fix");
 bool offlineTest=args.Contains("--offline-test");
 using var instance=new Mutex(true,offlineTest ? @"Local\PanelRelayDirect_Host_WARP" : @"Local\PanelRelayDirect_Host",out var first);
