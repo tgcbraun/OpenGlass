@@ -1,7 +1,7 @@
 OpenGlass.Capture.dll | MSFS 2024 instrument capture
 
-From 0.3.4 or 0.3.5, keep your installed module. For an older build, with MSFS
-fully closed, use OpenGlass 0.3.6 > MSFS setup > Update module,
+From 0.3.4 through 0.3.6, keep your installed module. For an older build, with MSFS
+fully closed, use OpenGlass 0.3.7 > MSFS setup > Update module,
 then Recheck. The 0.3.4 DLL supports independent desktop captures.
 Older modules still use the shared limit. Lower load restores shared capture.
 

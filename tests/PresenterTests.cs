@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.Logging;
 
 static partial class PresenterTests
 {
@@ -12,8 +14,25 @@ static partial class PresenterTests
         if (!success) throw new Exception(message);
     }
 
+    static void CheckLanOptions()
+    {
+        var catalog=new SampleCatalog { Aircraft="E190", Targets=[new(1540000001,746,1002,87|256|65536|(49<<17),23)] };
+        var root=Directory.CreateTempSubdirectory("OpenGlass-Options-");
+        try {
+            var lan=new LanService(19845,catalog,(_,_,_)=>throw new InvalidOperationException(),_=>{},true,
+                new LanTokenStore(Path.Combine(root.FullName,"LanToken.dat")));
+            using var dialog=PanelController.BuildNetwork(null,catalog,lan);
+            foreach (var name in new[]{"Remember LAN token","Remember shared displays","Include touch"})
+                Check(dialog.Controls.OfType<CheckBox>().Single(c=>c.Text==name).Checked,name+" default");
+            Check(dialog.Controls.OfType<ListBox>().Single().SelectedIndex==0,"Preselect sole display");
+            Check(!dialog.Controls.OfType<Button>().Single(c=>c.Text=="Regenerate token").Enabled &&
+                !lan.Enabled && !root.EnumerateFiles().Any(),"No token or listener until needed");
+        } finally { root.Delete(true); }
+    }
+
     static async Task CheckLan()
     {
+        await CheckLanBookmarks();
         var catalog=new SampleCatalog();
         int id=catalog.Targets.Single().Id;
         var address=System.Net.IPAddress.Parse("127.0.0.2");
@@ -83,6 +102,166 @@ static partial class PresenterTests
         }
         await lan.Disable();
         Console.WriteLine("LAN toggle, link rotation, QR rendering and grant reset passed.");
+    }
+
+    static async Task CheckLanBookmarks()
+    {
+        var root=Directory.CreateTempSubdirectory("OpenGlass-Bookmarks-");
+        try {
+            string path=Path.Combine(root.FullName,"LanToken.dat");
+            var address=System.Net.IPAddress.Parse("127.0.0.2");
+            const int id=1540000001;
+            var catalog=new SampleCatalog { Aircraft="E190", Targets=[new(id,746,1002,87|256|65536|(49<<17),23)] };
+            var mfd=catalog.Targets.Single();
+            var panels=new PanelBroker();
+            int drops=0;
+            LanService Create() => new(19845,catalog,(ip,key,_)=>{
+                var builder=WebApplication.CreateSlimBuilder();
+                builder.Logging.ClearProviders();
+                var app=builder.Build();
+                app.Urls.Add($"http://{ip}:19845");
+                app.Run(c=>{
+                    c.Response.StatusCode=c.Request.Query["k"]==key ? 204 : 401;
+                    return Task.CompletedTask;
+                });
+                return app;
+            },_=>drops++,true,new LanTokenStore(path),panels);
+            using var client=new HttpClient(new HttpClientHandler { UseProxy=false });
+            async Task<int> Status(string link)
+            {
+                using var response=await client.GetAsync(link.Replace("/#","/state?k="));
+                return (int)response.StatusCode;
+            }
+            string first;
+            await using (var lan=Create()) {
+                Check(lan.RememberToken && !lan.Enabled && !File.Exists(path),"Default remembers only when needed");
+                await lan.Enable(address);
+                first=lan.Link!;
+                Check(await Status(first)==204 && !File.ReadAllText(path).Contains(first.Split('#')[1]),
+                    "Saved key is protected and valid");
+                Check(lan.RememberDisplays && lan.Share(id,true) && lan.CanTap(id) && lan.IsRemembered(id),
+                    "Remember named display and touch by default");
+                await lan.Disable();
+                Check(lan.Link==null && lan.Shared.Length==0 && !lan.CanTap(id),"Stop access on disable");
+                await lan.Enable(address);
+                catalog.Aircraft="E175";
+                lan.Prune();
+                Check(lan.Link==first && !lan.Allows(id) && !lan.CanTap(id),"Wrong aircraft");
+                Check(lan.Share(id,true) && lan.CanTap(id) && lan.RememberedCount==2,"Approve second aircraft independently");
+                await lan.Disable();
+                catalog.Aircraft="E190";
+                catalog.Targets=[mfd,mfd with { Id=id+1 }];
+                await lan.Enable(address);
+                lan.Prune();
+                Check(lan.Shared.Length==0,"Ambiguous display");
+                catalog.Targets=[mfd];
+                await Task.Delay(800);
+                lan.Prune();
+                Check(lan.CanTap(id) && lan.SetTouch(id,false),"Restore unique display and revoke touch");
+            }
+            await using (var lan=Create()) {
+                Check(!lan.Enabled && lan.CanRegenerate,"Saved token never enables LAN on startup");
+                await lan.Enable(address);
+                lan.Prune();
+                Check(lan.Link==first && lan.Allows(id) && !lan.CanTap(id),"Restore view only after restart");
+                Check(lan.SetTouch(id,true),"Restore touch manually");
+                catalog.Aircraft="E175";
+                Check(!lan.Allows(id),"No access through a reused ID on another aircraft");
+                lan.Prune();
+                catalog.Aircraft="E190";
+                await lan.Disable();
+                await lan.Enable(address);
+                lan.Prune();
+                Check(lan.CanTap(id) && lan.Share(id,false),"Stop sharing a restored display");
+                await lan.Disable();
+                await lan.Enable(address);
+                lan.Prune();
+                Check(!lan.Allows(id) && lan.RememberedCount==1,"Stop sharing forgets only this display");
+                await lan.Disable();
+                catalog.Aircraft="E175";
+                await lan.Enable(address);
+                Check(lan.Share(id,true,false,false) && lan.Share(id,false),"Stop manual share before restore");
+                lan.Prune();
+                Check(lan.Shared.Length==0 && lan.RememberedCount==0,"Explicit stop cancels pending approval");
+                catalog.Aircraft="E190";
+                Check(lan.Share(id,true) && lan.CanTap(id),"Share for token replacement");
+                int before=drops;
+                await lan.RegenerateToken();
+                lan.Prune();
+                string rotated=lan.Link!;
+                Check(drops==before+1 && lan.Enabled && !lan.Allows(id) && lan.Report==null &&
+                    !lan.TouchGranted(id),"Regenerate disconnects viewers and clears grants");
+                Check(rotated!=first && await Status(first)==401 && await Status(rotated)==204,
+                    "Old bookmark rejected by replacement listener");
+                Check(new LanTokenStore(path).Saved==rotated.Split('#')[1],"Persist replacement key");
+                Check(lan.Share(id,true),"Share before offline revocation");
+                await lan.Disable();
+                await lan.RegenerateToken();
+                Check(!lan.Enabled,"Regenerate while off stays private");
+                await lan.Enable(address);
+                lan.Prune();
+                Check(lan.Shared.Length==0 && lan.RememberedCount==0,"Offline rotation forgets approvals");
+                Check(await Status(rotated)==401 && await Status(lan.Link!)==204,"Offline revocation");
+                string active=lan.Link!;
+                await lan.SetRememberToken(false);
+                Check(!new LanTokenStore(path).Remember && new LanTokenStore(path).Saved==null &&
+                    lan.Link==active,"Forget token without interrupting the current session");
+                await lan.Disable();
+                await lan.Enable(address);
+                Check(lan.Link!=active && await Status(active)==401,"Opt out rotates on enable");
+                await lan.RegenerateToken();
+                Check(!new LanTokenStore(path).Remember,"Ephemeral replacement stays ephemeral");
+                await lan.SetRememberToken(true);
+                Check(new LanTokenStore(path).Saved==lan.Link!.Split('#')[1],"Remember the active link");
+                catalog.Aircraft="";
+                var pfd=new Target(987654,320,240,28|65536,17);
+                catalog.Targets=[pfd];
+                var feed=panels.Subscribe(pfd);
+                feed.LastFrame=Environment.TickCount64;
+                Check(lan.Share(pfd.Id,true) && !lan.IsRemembered(pfd.Id),"Unverified MSFS is session only");
+                lan.Share(pfd.Id,false);
+                var proof=new DirectRecovery.Identity(1,1,[],Placement.Key("MSFS 2024 · test","Left PFD"));
+                feed.Identity=proof;
+                Check(lan.Share(pfd.Id,true) && lan.IsRemembered(pfd.Id),"Save verified instrument");
+                await lan.Disable();
+                panels.Release(feed);
+                var replacement=pfd with { Id=pfd.Id+1 };
+                catalog.Targets=[replacement];
+                feed=panels.Subscribe(replacement);
+                feed.Identity=proof with { Instrument=Placement.Key("MSFS 2024 · test","Right PFD") };
+                feed.LastFrame=Environment.TickCount64;
+                await lan.Enable(address);
+                lan.Prune();
+                Check(lan.Shared.Length==0,"Same size, different seat");
+                await lan.Disable();
+                feed.Identity=proof;
+                feed.LastFrame=Environment.TickCount64-PanelFeed.TimeoutMs;
+                await lan.Enable(address);
+                lan.Prune();
+                Check(lan.Shared.Length==0,"Stale proof cannot restore a display");
+                await lan.Disable();
+                feed.LastFrame=Environment.TickCount64;
+                await lan.Enable(address);
+                lan.Prune();
+                Check(lan.Allows(replacement.Id),"Restore verified MSFS instrument across an ID change");
+                await lan.SetRememberDisplays(false);
+                Check(lan.Allows(replacement.Id) && !new LanTokenStore(path).Restore,"Forget displays only");
+                await lan.Disable();
+                await lan.Enable(address);
+                lan.Prune();
+                Check(lan.Shared.Length==0 && lan.RememberToken,"Keep the bookmark without restoring displays");
+                await lan.SetRememberToken(false);
+                Check(!new LanTokenStore(path).Restore,"Preserve display opt-out when forgetting token");
+                panels.Release(feed);
+            }
+            File.WriteAllText(path,"invalid");
+            var broken=new LanTokenStore(path);
+            Check(broken.StorageError && !broken.Remember && broken.Saved==null,"Reject corrupt token");
+            var unwritable=new LanTokenStore(Path.Combine(path,"invalid"));
+            Check(unwritable.ForSession()!=unwritable.ForSession() && unwritable.StorageError &&
+                !unwritable.Remember,"Unavailable storage uses temporary links");
+        } finally { root.Delete(true); }
+        Console.WriteLine("LAN bookmark persistence, rotation, revocation, opt-out and storage checks passed.");
     }
 
     static void CheckFlightCrops()
@@ -1164,10 +1343,11 @@ static partial class PresenterTests
     static void CheckSavedDisplays(ProfileLibrary profiles)
     {
         var old=new Target(211,320,240,(9<<17)|28,6);
-        const string key="X-Plane 12 · TEST";
-        var catalog=new SampleCatalog {Aircraft="TEST",Targets=[old]};
+        const string key="X-Plane 12 · E190";
+        var catalog=new SampleCatalog {Aircraft="E190",Targets=[old]};
         var broker=new PanelBroker();
-        using var controller=new PanelController(catalog,broker,()=>{},()=>{},library:profiles);
+        var lan=new LanService(19845,catalog,(_,_,_)=>throw new InvalidOperationException(),_=>{},true);
+        using var controller=new PanelController(catalog,broker,()=>{},()=>{},lan,profiles);
         controller.Show();
         Application.DoEvents();
         var windows=controller.Windows.ToArray();
@@ -1195,6 +1375,15 @@ static partial class PresenterTests
             controller.Windows.Select(w=>w.Crop).SequenceEqual(layout.Placements.Select(p=>p.Crop)) &&
             controller.Windows.All(w=>w.ControlsForMfd==null && !w.Flying),"Saved source, crops or input");
         Check(expected!=Placement.XPlaneKey("X-Plane 12 · OTHER",replacement),"Aircraft mismatch");
+        var mfd=new Target(1540000001,746,1002,87|256|65536|(49<<17),23);
+        catalog.Targets=[mfd];
+        foreach (var panel in controller.Windows) panel.Bind(mfd);
+        var interactive=PanelTemplate.Capture(controller.Windows,key);
+        controller.ApplyLayout(interactive);
+        controller.RememberProfile("Offline MFD",interactive);
+        controller.RestoreSources(Environment.TickCount64);
+        Check(controller.Windows.All(w=>w.ControlsForMfd==lan.Input && !w.Flying) && !lan.Enabled,
+            "Verified local profile restore enables supported input without granting LAN access");
         profiles.Update("Offline panel pair",new(1,[saved.Placements[0] with {SourceKey=null}]));
         Check(profiles.Read("Offline panel pair").Placements[0].SourceKey==null,"Stale source after update");
         var instrument=GaugePage.InstrumentFrom("""["Test jet",[["instrument","PFD",1]]]""");
@@ -1703,6 +1892,7 @@ static partial class PresenterTests
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
+        if (args is ["--lan-only"]) { CheckLanOptions(); Task.Run(CheckLan).GetAwaiter().GetResult(); return; }
         if (args is ["--package-paths"]) { CheckPackagePaths(); return; }
         if (args is ["--xp-crops"]) { CheckFlightCrops(); CheckPanelComparison(); return; }
         if (args is ["--desktop-only"]) { CheckDesktop(); return; }
@@ -1722,7 +1912,6 @@ static partial class PresenterTests
         CheckPauseWarning();
         CheckDirectGaps();
         if (args is ["--direct-gaps"]) return;
-        if (args is ["--lan-only"]) { Task.Run(CheckLan).GetAwaiter().GetResult(); return; }
         CheckCockpitTouch();
         CheckSetup();
         if (args is ["--setup-only"]) {
@@ -1769,6 +1958,7 @@ static partial class PresenterTests
             return;
         }
         Check(args.Length == 0, "Unexpected test arguments");
+        CheckLanOptions();
         Task.Run(CheckLan).GetAwaiter().GetResult();
         Check(Process.GetProcessesByName("FlightSimulator2024").Length == 0, "Close MSFS before WARP tests");
         using var mutex = new Mutex(true, @"Local\PanelRelayDirect_Host_WARP", out bool first);

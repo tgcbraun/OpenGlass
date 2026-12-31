@@ -22,7 +22,7 @@ async Task RunHost()
 {
 string Arg(string key,string fallback) => Array.IndexOf(args,key) is int n && n>=0 ?
     args.ElementAtOrDefault(n+1) ?? throw new ArgumentException(key) : fallback;
-Console.WriteLine("OpenGlass 0.3.6 (unofficial) · based on Glass Cockpit DLSS Fix by IFreemz");
+Console.WriteLine("OpenGlass 0.3.7 (unofficial) · based on Glass Cockpit DLSS Fix by IFreemz");
 Console.WriteLine("https://github.com/IFreemz/msfs2024-glass-cockpit-dlss-fix");
 bool offlineTest=args.Contains("--offline-test");
 using var instance=new Mutex(true,offlineTest ? @"Local\PanelRelayDirect_Host_WARP" : @"Local\PanelRelayDirect_Host",out var first);
@@ -70,7 +70,10 @@ void Disconnect(int? id)
         if (viewer.Remote && (id==null || id==viewer.Id)) socket.Abort();
 }
 
-await using var network=new LanService(port,source,CreateServer,Disconnect,offlineTest);
+var panels = new PanelBroker(source.Metrics);
+// Headless mode prints its links to stdout. Never expose a saved desktop token there.
+await using var network=new LanService(port,source,CreateServer,Disconnect,offlineTest,
+    headless ? new LanTokenStore(null) : null,panels);
 WebApplication CreateServer(IPAddress address,string key,LanService network)
 {
     // Authorization follows the listener, even for a request from this same PC.
@@ -108,7 +111,7 @@ WebApplication CreateServer(IPAddress address,string key,LanService network)
             regionCapture=local && source.Native?.LastPacked==true,
             toLissLayers=local ? source.ToLissLayers : null,fps=source.Native==null ? source.DirectRate : xpWindowFps,local,lan=network.Enabled,clients=viewers.Count,
             targets=source.Targets.Where(t=>local || network.Allows(t.Id)).ToArray(),connected=source.Connected,
-            session=source.Session,
+            session=source.Session,rememberDisplays=local && network.RememberDisplays,
             touch=source.Targets.Where(t=>local ? network.Input.Supports(t.Id) : network.CanTap(t.Id)).Select(t=>t.Id).ToArray(),
             tabletTouch=network.Shared.Where(id=>local ? network.TouchGranted(id) : network.CanTap(id)).ToArray(),
             shared=network.Shared,known=local?source.Known:0,recent=local?source.Recent:0});
@@ -117,7 +120,8 @@ WebApplication CreateServer(IPAddress address,string key,LanService network)
         if(!isLocal) return Results.StatusCode(403);
         // Older API clients that only asked for video keep view-only sharing.
         bool touch=c.Request.Query["touch"]=="true" && c.Request.Headers["X-OpenGlass"]=="touch";
-        return network.Share(id,enabled,touch) ? Results.Ok() : Results.BadRequest();
+        return network.Share(id,enabled,touch,!enabled || c.Request.Query["remember"]=="true")
+            ? Results.Ok() : Results.BadRequest();
     });
     bool Allowed(HttpContext c,int id) => id>0 && (isLocal||network.Allows(id)) && source.Targets.Any(t=>t.Id==id);
     app.MapPost("/tablet-touch/{id:int}/{enabled:bool}",(HttpContext c,int id,bool enabled)=>{
@@ -211,7 +215,6 @@ void OpenBrowser()
         System.Windows.Forms.MessageBox.Show("Could not open the default browser. Check your Windows browser settings.", "OpenGlass");
     }
 }
-var panels = new PanelBroker(source.Metrics);
 Thread? desktop = headless ? null : PanelController.Start(source, panels, OpenBrowser, stop,
     app.Lifetime.StopApplication, network, args.Contains("--browser"), rememberWindow: !offlineTest);
 var capture = new CapturePump(source, panels,network.Input.Cockpit,offlineTest ? null : new DirectRecovery());

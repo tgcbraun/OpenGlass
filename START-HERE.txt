@@ -1,11 +1,11 @@
-OpenGlass 0.3.6
+OpenGlass 0.3.7
 Cockpit displays for MSFS 2024 and experimental X-Plane 12 on Windows x64
 
 OpenGlass shows the aircraft's own instrument images on other monitors or in
 a browser. The E-Jet MFD and 777 checklist accept taps. Check it parked before using
 your layout. This experimental software is for simulation only.
 
-UPDATING FROM 0.3.4 OR 0.3.5
+UPDATING FROM 0.3.4 THROUGH 0.3.6
 
 Save your profile and exit the old host from the tray. Extract the whole
 ZIP separately and run OpenGlass.exe. Keep both simulator components.
@@ -16,7 +16,7 @@ Reduced desktop windows filter fine details. Use 1:1 for native pixels.
 UPDATING FROM 0.3.1 THROUGH 0.3.3
 
 Save your profile and exit OpenGlass from the tray. Extract the complete
-0.3.6 ZIP to a new folder and run OpenGlass.exe. With MSFS fully
+0.3.7 ZIP to a new folder and run OpenGlass.exe. With MSFS fully
 closed, use MSFS setup > Update module for independent capture. Recheck
 for an exact match before starting MSFS. Keep the 0.3.1 XP12 plugin.
 For rollback, close MSFS, exit OpenGlass, then use the previous app's
@@ -168,7 +168,7 @@ LevelUp 737 users can continue with 3D panel lit and duplicate crops.
 
 ToLiss A319 and A321ceo/neo (experimental, offline tests only)
 
-1. Use the 0.3.1 plugin with the 0.3.6 host. Load the powered 3D cockpit
+1. Use the 0.3.1 plugin with the 0.3.7 host. Load the powered 3D cockpit
    with pop-outs closed. Wait for the A319, A321 or A21N code to settle.
 2. Select a panel or use + Add. Choose the ToLiss captain PFD and ND.
    The seven named views use the A320 crops. Verify each seat and edge.
@@ -177,7 +177,7 @@ ToLiss A319 and A321ceo/neo (experimental, offline tests only)
 
 ToLiss A330-900 v1.3 (experimental)
 
-1. Use the 0.3.1 plugin and 0.3.6 host at normal resolution. Let the
+1. Use the 0.3.1 plugin and 0.3.7 host at normal resolution. Let the
    3D cockpit finish loading before starting OpenGlass. Leave pop-outs closed.
 2. Select a panel or use + Add. Choose A330-900 Captain PFD, Captain ND,
    First officer PFD or ND, Upper ECAM or Lower ECAM. All six are view only.
@@ -349,8 +349,9 @@ changes can block recall. If detection is unavailable, use Load manually.
 On this PC, save again after assigning older profiles. Hover over the
 profile name to check how many displays are ready to save. MSFS needs a
 unique instrument declaration and a fresh pixel match. Named X-Plane
-devices must be unique. Check each seat and enable touch manually when
-needed. Pick remaining sources yourself. Portable exports omit matches.
+devices must be unique. Check each seat. Touch starts on for supported
+restored displays. Pick remaining sources yourself. Portable exports omit
+matches.
 Group IDs such as G1 identify
 windows that shared an image. Verify the whole image and seat before using
 Restore group. This applies the selected source and saved crops together.
@@ -375,9 +376,24 @@ LAN starts off. Keep it off for monitors connected to this PC.
    only. Revoke touch stops control and keeps the video running.
 4. Scan the QR code with the tablet camera on the same trusted network.
    Or use Copy link and open the whole address, including the part after #.
-   The IP and port alone are insufficient. Pick a shared display on the tablet.
-5. Done closes the dialog. Stop sharing revokes one source. Disable LAN
-   disconnects all tablet viewers and expires the link. Scan again next time.
+   Bookmark the full link. A single shared display opens automatically.
+   If several are shared, choose one. Only one can receive touch at a time.
+5. Done closes the dialog. Disable LAN disconnects all tablet viewers.
+
+Next time, enable LAN and open your bookmark. Remember LAN token is on
+by default for your Windows account. Scan again if the PC address or
+port changes. Turn it off for a new link each time you enable LAN.
+
+Remember shared displays is also on by default. OpenGlass restores your
+approved displays and touch choices when it can identify the instrument.
+In MSFS, open the matching desktop panel and wait for fresh pixels. In
+X-Plane, use a named instrument on the same aircraft model. If OpenGlass
+cannot verify the display, share it manually for the current session.
+
+Stop sharing forgets one display. Turning off either Remember option clears
+saved displays and touch choices while keeping current viewers connected.
+Regenerate token disconnects viewers, invalidates the old bookmark and
+clears sharing and touch permissions. Share again and scan the new code.
 
 If unreachable, check that the tablet is on the home network, not an
 isolated guest network. Check the adapter and Windows private-network

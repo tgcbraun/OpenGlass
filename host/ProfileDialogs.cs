@@ -64,7 +64,6 @@ sealed partial class PanelController
             {
                 if (panel.Feed!=null || panel.Template?.Fits(new(match.Width,match.Height))!=true) continue;
                 panel.Bind(match);
-                panel.ControlsForMfd=null;
                 if (proof!=null) panel.Feed!.Identity=proof;
                 panel.RaisePanel(pin.Checked);
             }

@@ -13,9 +13,13 @@ Put your aircraft’s own cockpit displays on extra monitors, a tablet or a phon
 3. Load a powered aircraft and select a source in OpenGlass. Check the instrument and seat in the full preview. Drag a rectangle around the instrument and move its window to another display.
 4. If one image contains several instruments, use **Duplicate** and give each window its own crop. **Save as** keeps the layout. **Fly** hides the editor. Use **Ctrl+Alt+F9** to return to Edit with the default shortcut.
 
-**Upgrading to 0.3.6?** Exit the previous app and extract the full ZIP to a new folder. Keep the 0.3.4 MSFS module and the 0.3.1 X-Plane plugin. If upgrading from 0.3.3 or earlier, close MSFS and choose **MSFS setup → Update module → Recheck** to enable independent capture. Update the optional startup path if needed.
+**Upgrading to 0.3.7?** Exit the previous app and extract the full ZIP to a new folder. Keep the 0.3.4 MSFS module and the 0.3.1 X-Plane plugin. If upgrading from 0.3.3 or earlier, close MSFS and choose **MSFS setup → Update module → Recheck** to enable independent capture. Update the optional startup path if needed.
 
-## What’s new in 0.3.6
+## What’s new in 0.3.7
+
+Bookmark the full tablet link once. OpenGlass remembers the LAN token and your verified display and touch choices by default. Next time, enable LAN and open your bookmark. A tablet opens the only shared display automatically. Supported desktop panels restored from profiles also start with touch enabled.
+
+### Included from 0.3.6
 
 MSFS setup can now find Xbox app and Microsoft Store installations when Windows registers the game on one drive and stores its files on another. If Steam is also installed, check which folder is selected. For Xbox, choose the game's **Content** folder or its parent, then click **Recheck**. Keep an existing matching module.
 
@@ -36,6 +40,10 @@ The updated MSFS module can capture two to four desktop sources independently, u
 ## Tablet viewing and touch
 
 OpenGlass starts locally. On a trusted home network, enable LAN sharing and choose **Share source**. Scan the QR code in the app. The link gives access to the entire source, including areas outside the crop. Anyone with the link can operate supported instruments when touch is enabled. Turn off touch for viewing only. Keep the link and QR code private. Traffic uses plain HTTP.
+
+Keep the PC address and port unchanged for bookmarks. For MSFS, open the matching desktop panel and wait for fresh, verified pixels. For X-Plane, use a unique named instrument on the same aircraft model. If the instrument cannot be verified, share it manually each session. One shared display can receive tablet input at a time.
+
+**Stop sharing** forgets one display. **Disable LAN** disconnects viewers. **Regenerate token** revokes old links and clears all sharing permissions. Turn off **Remember shared displays** for manual approval every session or **Remember LAN token** for a fresh link each time.
 
 ## Help and development
 

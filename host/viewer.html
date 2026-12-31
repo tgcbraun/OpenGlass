@@ -58,7 +58,7 @@ body.clean #link.live{display:none}
 <main>
 <header>
 {{OpenGlassIcon}}
-<h1>OpenGlass</h1><span id="mode">0.3.6</span><button id="help">About</button><span id="link">Offline</span>
+<h1>OpenGlass</h1><span id="mode">0.3.7</span><button id="help">About</button><span id="link">Offline</span>
 </header>
 <div class="row"><select id="picker" aria-label="Choose source texture"><option value="0">Waiting for simulator</option></select>
 <button id="next" disabled title="Cycle through detected surfaces">Next</button>
@@ -66,7 +66,7 @@ body.clean #link.live{display:none}
 <button id="share" hidden>Share</button><button id="grant" hidden>Allow tablet touch</button>
 <button id="touch" hidden aria-pressed="false">Enable touch</button>
 <button id="crop" disabled>Crop</button><button id="reset" hidden>Reset crop</button><button id="expand">Full screen ↗</button></div>
-<dialog id="about"><strong>OpenGlass 0.3.6 · unofficial modification</strong>
+<dialog id="about"><strong>OpenGlass 0.3.7 · unofficial modification</strong>
 <p>Based on <a href="https://github.com/IFreemz/msfs2024-glass-cockpit-dlss-fix" target="_blank" rel="noreferrer">Glass Cockpit DLSS Fix by IFreemz</a>. Modified for instrument capture, MSFS gauge control, E-Jet MFD and 777 checklist input. GPL-3.0-only with the additional terms in NOTICE.md.</p>
 <p>On the 777 lower center display, open CHKL in the cockpit. Taps operate the checklist, including resets and overrides. On the E-Jet MFD, tap the active tab again for options. Weather changes simulated radar settings. Touch is on by default for supported displays. Sharing with touch allows all link holders to control that display.</p>
 <p>“Display” means a texture was recognized on a cockpit draw. Other labels are hints based on dimensions. Verify the image before sharing. Viewers receive the full selected texture, including areas outside their crop.</p>
@@ -78,7 +78,7 @@ body.clean #link.live{display:none}
 const $=id=>document.getElementById(id), canvas=document.querySelector('canvas'), ctx=canvas.getContext('2d');
 const key=location.hash.slice(1), auth='?k='+encodeURIComponent(key), picker=$('picker');
 let ws, info, last=0, frames=0, bytes=0, since=performance.now(), source='', region, choosing=false, anchor, dims;
-let selected=0, online=false, holdUntil=0, checkedAt=0, original;
+let selected=0, online=false, holdUntil=0, checkedAt=0, original, firstShare=true;
 let touch=false, touchDisabled=false, tap, rendered, feedbackTimer, markTimer;
 const checklist=()=>info?.targets.some(t=>t.id===selected && t.flags>>>17===43);
 const msfs=()=>info?.simulator==='MSFS 2024';
@@ -105,7 +105,8 @@ $('touch').onclick=()=>{
 };
 $('grant').onclick=async()=>{
  const enable=!info.tabletTouch.includes(selected);
- if(enable&&!confirm('Allow everyone with this LAN link to '+access()+'?'))return;
+ if(enable&&!confirm('Allow everyone with this LAN link to '+access()+'?'+
+   (info.rememberDisplays?' OpenGlass remembers touch permission for saved displays.':'')))return;
  try{
   const res=await fetch('/tablet-touch/'+selected+'/'+enable+auth,postTouch);
   if(!res.ok)throw Error();
@@ -207,6 +208,12 @@ async function refresh(){
     }
     picker.dataset.ids=ids;
   }
+  // Open the only shared instrument on a new tablet visit. Never override
+  // Capture off, an explicit choice or a later permission change.
+  if(firstShare && !info.local && targets.length){
+    firstShare=false;
+    if(targets.length===1 && !selected && !targets[0].paused)select(targets[0].id);
+  }
   reconcile();
   const present=selected && targets.some(t=>t.id===selected);
   if(picker.value!==String(selected))picker.value=present?selected:0;
@@ -237,8 +244,10 @@ $('share').onclick=async()=>{
  const enable=!info.shared.includes(selected);
  const allow=enable && info.touch.includes(selected) && !touchDisabled;
  if(enable&&!confirm('Share the entire texture, including areas outside the crop, with all link holders?'+
-   (allow?' They can '+access()+'. Turn touch off before sharing for viewing only.':' View only.')))return;
- await fetch('/share/'+selected+'/'+enable+auth+(allow?'&touch=true':''),allow?postTouch:{method:'POST'});await refresh();
+   (allow?' They can '+access()+'. Turn touch off before sharing for viewing only.':' View only.')+
+   (info.rememberDisplays?' OpenGlass will remember this choice for a verified display.':'')))return;
+ await fetch('/share/'+selected+'/'+enable+auth+(allow?'&touch=true':'')+
+   (info.rememberDisplays?'&remember=true':''),allow?postTouch:{method:'POST'});await refresh();
 };
 function connect(){
  const tag=crypto.getRandomValues(new Uint32Array(2)).join('-');

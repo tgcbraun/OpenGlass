@@ -5,6 +5,32 @@ import {setTimeout as delay} from "node:timers/promises";
 import {resolve} from "node:path";
 import {readFile} from "node:fs/promises";
 const exe=resolve(process.argv[2] || "bin/OpenGlass.exe");
+async function checkFirstDisplay(script){
+  const init=new Function("document","location","ResizeObserver","Option",script.split("setInterval(()=>{if(last")[0]+`
+    let response,opened=0;
+    const fetch=async()=>({ok:true,json:async()=>response});
+    connect=()=>{opened++;ws={readyState:1,close(){}}};
+    return async(local,targets,off=false)=>{
+      if(off)select(0);
+      response={local,targets,connected:true,shared:[],touch:[],tabletTouch:[]};
+      await refresh();
+      return [selected,opened,online];
+    };`);
+  function visit(){
+    const elements={};
+    const element=()=>({dataset:{},style:{},replaceChildren(){},add(){},getContext(){},setAttribute(){}});
+    return init({body:{classList:{toggle(){}}},querySelector:element,createElement:element,getElementById:id=>elements[id]??=element()},
+      {hash:"#fixture"},class{observe(){}},class{});
+  }
+  const single=[{id:12}],refresh=visit();
+  assert.deepEqual(await refresh(false,[]),[0,0,true]);
+  assert.deepEqual(await refresh(false,single),[12,1,true]);
+  assert.deepEqual(await refresh(false,single,true),[0,1,true],"Respect Capture off");
+  assert.deepEqual(await visit()(false,[...single,{id:13}]),[0,0,true]);
+  assert.deepEqual(await visit()(false,[{id:12,paused:true}]),[0,0,true]);
+  assert.deepEqual(await visit()(true,single),[0,0,true]);
+  console.log("Tablet opens one shared display once and respects manual selection.");
+}
 // Drive the embedded browser's actual pointer handlers with a scaled canvas.
 async function checkTouch(script,local,role){
   const calls=[],elements={},classes=new Set(["clean"]);
@@ -122,8 +148,9 @@ try {
   const auth="?k="+match[1];
   const html=await (await fetch(base)).text();
   assert(html.includes("OpenGlass attitude indicator") && !html.includes("{{OpenGlassIcon}}"));
-  assert(html.includes("OpenGlass 0.3.6") && html.includes("Glass Cockpit DLSS Fix by IFreemz"));
+  assert(html.includes("OpenGlass 0.3.7") && html.includes("Glass Cockpit DLSS Fix by IFreemz"));
   new Function(html.split("<script>")[1].split("</script>")[0]);
+  await checkFirstDisplay(html.split("<script>")[1].split("</script>")[0]);
   for(const local of [true,false])for(const role of [43,49,0])
     await checkTouch(html.split("<script>")[1].split("</script>")[0],local,role);
   assert.equal((await fetch(base+"/state")).status,401);

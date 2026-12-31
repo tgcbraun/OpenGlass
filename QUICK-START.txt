@@ -1,4 +1,4 @@
-OpenGlass 0.3.6     /     Windows x64     /     Free for flight simulation
+OpenGlass 0.3.7     /     Windows x64     /     Free for flight simulation
 =========================================================================
 
 Extract the entire ZIP into its own folder outside both simulators.
@@ -6,7 +6,7 @@ Keep the files together. OpenGlass.exe includes the .NET runtime.
 Use one host and one active simulator. There is no simulator picker.
 If you are upgrading, save your profile and exit the old host from the tray.
 
-From 0.3.4 or 0.3.5, keep the installed MSFS module and XP12 plugin. Run the new
+From 0.3.4 through 0.3.6, keep the installed MSFS module and XP12 plugin. Run the new
 OpenGlass.exe. To roll back, exit from the tray and reopen the old app.
 Update optional startup with MSFS closed if you change app folders.
 
@@ -86,11 +86,15 @@ Your first layout
 Want a tablet?
 --------------
 LAN is off by default. On trusted home Wi-Fi, click LAN off, choose the
-adapter, enable LAN and share only the source you want. Scan the current
-QR code. A bare IP or port is insufficient. The link uses unencrypted
-HTTP and shares the entire source, even outside a crop. Anyone with the
-link can operate a shared touch-enabled instrument. Uncheck Include touch
-for viewing only. Disable LAN after use. Never post the link or QR code.
+adapter and enable LAN. Share a display, scan the QR code and bookmark
+the full link. Next time, enable LAN and open your bookmark. OpenGlass
+remembers the token, verified displays and touch choices by default.
+If the PC address or port changes, scan again. Regenerate token revokes
+old links and clears saved displays. Disable LAN after use.
+
+HTTP is unencrypted. Everyone with the link sees the entire shared source,
+even outside a crop, and can operate touch-enabled displays. Uncheck
+Include touch for viewing only. Never post the link or QR code.
 
 Start with AIRCRAFT.txt for coverage and limitations. START-HERE.txt has
 detailed controls, troubleshooting, reporting and removal instructions.

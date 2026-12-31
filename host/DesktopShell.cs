@@ -117,7 +117,7 @@ sealed partial class PanelController
             using var dialog = new Dialog("OpenGlass · Network",500,215)
                 { StartPosition=FormStartPosition.CenterScreen, ShowInTaskbar=true };
             dialog.Note("Where should OpenGlass listen?",20,12,460,28,true);
-            dialog.Note("Choose a trusted private network only. Traffic is unencrypted. Approve each source separately in LAN sharing.",20,42,455,54);
+            dialog.Note("Use a trusted network only. HTTP is unencrypted. Enabling LAN can restore saved displays and touch access.",20,42,455,54);
             var picker = dialog.Put(Picker(),20,102,460,30);
             picker.AccessibleName = "Network adapter";
             picker.Items.Add("This PC only (default)");

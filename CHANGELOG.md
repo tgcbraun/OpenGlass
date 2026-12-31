@@ -1,5 +1,12 @@
 # Changelog
 
+## OpenGlass 0.3.7
+
+- Bookmark the tablet link once. OpenGlass remembers the LAN token, approved displays it can verify and their touch permissions by default. LAN still starts off.
+- Open a single shared display automatically on the tablet. Supported instruments restored from a desktop profile now start with local touch on.
+- Use **Regenerate token** to disconnect viewers, revoke the old link and clear sharing permissions. Turn off either Remember option for more control over what carries over.
+- No simulator component update required.
+
 ## OpenGlass 0.3.6
 
 - Fix **Xbox folder mismatch** when the Microsoft Store registration points to a different drive from the Xbox game folder.
