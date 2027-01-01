@@ -315,7 +315,8 @@ static partial class PresenterTests
             Sample(feed.Image!,1000,1600,0,0,255);
             broker.Release(feed);
             Console.WriteLine("B738 manual Fly crops, exterior hold, resume and full edit preview passed.");
-            foreach (char command in new[]{'z','Z'})
+            // Default, Zibo, LevelUp 600/700/800/900/900ER, alternate sheet and missed callback.
+            foreach (char command in "BzLMzREPZ")
             {
                 fixture.StandardInput.Write(command);
                 fixture.StandardInput.Flush();
@@ -326,8 +327,8 @@ static partial class PresenterTests
                 b=new(512,1536,512,512);
                 feed.FlightCrops=[new(lit.Id,a),new(lit.Id,b)];
                 Until(()=>feed.ForCrop(a)!=null && feed.ForCrop(b)!=null);
-                Check(source.Native!.LastPacked && source.Native.LastBytes==2*512*512*4,"Packed Zibo seats");
-                int magenta=command=='z' ? 255 : 0;
+                Check(source.Native!.LastPacked && source.Native.LastBytes==2*512*512*4,"Packed 737 seats");
+                int magenta=command=='Z' ? 0 : 255;
                 Sample(feed.ForCrop(a)!,251,200,magenta,0,magenta);
                 Sample(feed.ForCrop(b)!,276,200,magenta,0,magenta);
                 Sample(feed.ForCrop(a)!,276,200,0,0,0);
@@ -339,7 +340,7 @@ static partial class PresenterTests
                 Sample(feed.Image!,788,1736,magenta,0,magenta);
                 broker.Release(feed);
             }
-            Console.WriteLine("Zibo late lit pixels on both packed seats, full preview and missed-window fallback passed.");
+            Console.WriteLine("737 family late pixels on both packed seats, full preview, variant changes and fallback passed.");
         }
         finally
         {

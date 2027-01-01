@@ -1,8 +1,8 @@
-# OpenGlass 0.3.8 · X-Plane 12 guide
+# OpenGlass 0.3.9 · X-Plane 12 guide
 
 Windows x64. Start with a parked, powered aircraft. The target environment is X-Plane 12.4.5 with Vulkan and its OpenGL bridge. Keep your usual Zink setting. An unsigned native plugin can affect frame times, hang or crash the simulator. No aircraft compatibility is certified.
 
-## Upgrade to 0.3.8
+## Upgrade to 0.3.9
 
 Use the plugin included with this release. See AIRCRAFT.txt for observed compatibility.
 
@@ -12,7 +12,7 @@ Updates and removals save the previous plugin in **OpenGlass Backups** under the
 
 ## Hot Start Challenger 650
 
-1. Check for **OpenGlass 0.3.8** in Plugin Admin. Load the Hot Start Challenger 650 at a stand with its displays powered in the 3D cockpit. Check for **CL60** in OpenGlass. Leave the aircraft's pop-outs closed.
+1. Check for **OpenGlass 0.3.9** in Plugin Admin. Load the Hot Start Challenger 650 at a stand with its displays powered in the 3D cockpit. Check for **CL60** in OpenGlass. Leave the aircraft's pop-outs closed.
 2. Select a panel or use **+ Add**. Choose **CL650 · Captain PFD** and **CL650 · Captain MFD**. Compare both first officer displays with the right seat. Change the MFD page in the aircraft to confirm that the correct view updates.
 3. Check CDU 1, 2 and 3, the standby instrument and the clock. Each source shows the physical screen at its current power and brightness. Controls stay in the aircraft. Share only the intended displays.
 4. The normal gauge pass can be black. The named sources use a later capture of the 4096-square panel. Each main display is 1534 × 2046. Open only the displays in use. More simultaneous views can reduce the update rate.
@@ -33,7 +33,7 @@ Return to the cockpit. The label should clear and the same panels should resume 
 
 ## FlyJSim Q4XP
 
-Use the 0.3.8 plugin with the 0.3.8 host.
+Use the 0.3.9 plugin with the 0.3.9 host.
 
 1. Load a powered Q4XP and face the 3D cockpit. Run **OpenGlass.exe**. The five named sources follow the cockpit from left to right. Choose **Q4XP · Captain PFD** and **Q4XP · Captain MFD** first. Use **+ Add** for **Engine display**, **First officer MFD** and **First officer PFD**.
 2. All five are view only. Change one MFD page in the cockpit and compare both sides. A display switch changes the contents of that position. Reselect after aircraft changes.
@@ -48,7 +48,7 @@ No aircraft modification or pop-out is required. The late panel read uses the sa
 1. Load a powered MD-11 in the 3D cockpit. Allow time for alignment and for the three MCDUs to finish starting. Choose **MD-11 · Captain PFD** and **MD-11 · Captain ND**. Use **+ Add** for EAD, SD, both first officer displays, three MCDUs and EFB. All ten are view only.
 2. Verify each position against the cockpit. The names describe the normal layout. A display transfer can change the page shown. While parked change one ND range or SD page in the cockpit and check the matching viewer. Reselect sources after switching variants.
 3. Use **LAN sharing** to share individual named instruments. **All surfaces** also lists **Rotate panel · late lit**. Sharing that source sends the full sheet including the tablet. The standard 3D panel can show a working tablet with dark flight displays. The two generic CDU 739 sources can show unrelated default pages.
-4. If the names never appear, verify 0.3.8 in Plugin Admin, return to the powered cockpit and save the target list. Check the diagnostics table below. Older plugins still work for earlier aircraft.
+4. If the names never appear, verify 0.3.9 in Plugin Admin, return to the powered cockpit and save the target list. Check the diagnostics table below. Older plugins still work for earlier aircraft.
 
 ## X-Crafts E-Jets Family
 
@@ -108,10 +108,10 @@ The adapter checks for a 777 ICAO hint and all six display IDs. The 777F (B77L) 
 
 ## ToLiss A330-900
 
-1. Use the 0.3.8 plugin and 0.3.8 host with the ToLiss A330-900 v1.3 (A339). Leave native pop-outs closed. Let the powered cockpit finish loading and any window resizing finish before starting **OpenGlass.exe**.
+1. Use the 0.3.9 plugin and 0.3.9 host with the ToLiss A330-900 v1.3 (A339). Leave native pop-outs closed. Let the powered cockpit finish loading and any window resizing finish before starting **OpenGlass.exe**.
 2. Select an existing panel or **+ Add**. Choose **A330-900 · Captain PFD**, **Captain ND**, **First officer PFD**, **First officer ND**, **Upper ECAM** or **Lower ECAM**. These six displays are view only. Check both seats and the ND range against the cockpit before sharing. Recheck after aircraft changes.
 3. The tested layout has six 750 × 750 images at normal display resolution. The host rejects other sizes. The order can change in other versions. The auxiliary sheet alone does not contain these instruments. The aircraft EFBs and MCDUs are outside this test.
-4. If the names are missing, check for **OpenGlass 0.3.8** in Plugin Admin. Confirm the aircraft, return to the cockpit and wait a few seconds. For a local diagnostic, exit the desktop host and launch **Start-ToLiss.cmd**. Look for **OpenGlass A339 bridge** in X-Plane's Log.txt. The trace lists dimensions and formats. It does not record images.
+4. If the names are missing, check for **OpenGlass 0.3.9** in Plugin Admin. Confirm the aircraft, return to the cockpit and wait a few seconds. For a local diagnostic, exit the desktop host and launch **Start-ToLiss.cmd**. Look for **OpenGlass A339 bridge** in X-Plane's Log.txt. The trace lists dimensions and formats. It does not record images.
 
 **Stability note.** X-Plane exited unexpectedly during one startup with native instrument windows present. The log shows a metadata scan followed by window rebuilds. The cause remains unknown. Subsequent testing with the cockpit fully loaded and native pop-outs closed succeeded. If this recurs, keep the log, close X-Plane and restore the previous plugin from your backup.
 
@@ -126,7 +126,7 @@ For the HUD or AviTab, enable **All surfaces** and select **A330-900 · Auxiliar
 
 A319, A321ceo and A321neo detection is experimental. These aircraft have only been tested with simulated panel images. The starting crops use the A320 layout. Please verify them locally before sharing anything.
 
-1. Install the 0.3.8 plugin and 0.3.8 host. Load a powered aircraft in the 3D cockpit with native pop-outs closed. Wait for the variant to finish loading. Check the aircraft code in OpenGlass. Expect **A319**, **A321** or **A21N**. The A321neo can initially report A321.
+1. Install the 0.3.9 plugin and 0.3.9 host. Load a powered aircraft in the 3D cockpit with native pop-outs closed. Wait for the variant to finish loading. Check the aircraft code in OpenGlass. Expect **A319**, **A321** or **A21N**. The A321neo can initially report A321.
 2. Select a panel or use **+ Add**. Choose **ToLiss · Captain PFD** and **ToLiss · Captain ND**. Check the full borders and compare the readings with the cockpit. Change only the captain ND range, confirm the first officer ND stays unchanged and restore the range.
 3. Check both PFDs, both NDs, upper and lower ECAM and standby. Confirm a lower ECAM page change. If you use Display Resolution Fallback, repeat after the change. Reselect sources after a variant, aircraft or resolution change. Check the seat before granting LAN access again.
 4. If a crop is off, enable **All surfaces**, choose **ToLiss panel · late lit** and crop that sheet manually. Keep the whole sheet local because it can contain other instruments and tablet information.
@@ -134,7 +134,7 @@ A319, A321ceo and A321neo detection is experimental. These aircraft have only be
 
 ## ToLiss A320 and experimental A340-600
 
-1. Use the 0.3.8 plugin with the 0.3.8 host. Load the powered aircraft in the 3D cockpit with simulator pop-outs closed. Run **OpenGlass.exe**. No other capture app or aircraft modifications are required.
+1. Use the 0.3.9 plugin with the 0.3.9 host. Load the powered aircraft in the 3D cockpit with simulator pop-outs closed. Run **OpenGlass.exe**. No other capture app or aircraft modifications are required.
 2. Choose **ToLiss · Captain PFD** and **ToLiss · Captain ND**. Use **+ Add** for upper and lower ECAM, first officer ND and PFD, and standby. The labels describe the normal cockpit positions. Transfers and power state can change the contents. These sources are view only.
 3. While parked, change only the captain ND range. Verify the correct side updates, restore the range and check both ECAM pages. Move and resize a window. Try exterior view for five seconds and return. X-Plane may suspend drawing while outside.
 4. Share a named instrument for a single display. **All surfaces** also lists **ToLiss panel · late lit**. Sharing that full sheet exposes other displays and may include private tablet content. Full panels transfer much more slowly. Earlier gauge layers may be blank.
@@ -146,15 +146,15 @@ If named screens are blank, close OpenGlass from the tray and run **Start-ToLiss
 
 **Save target list** includes layer labels, frame counts (−1 for timeout) and six brightness counts in captain PFD, captain ND, first officer PFD, first officer ND, engine and system display order. The score uses the lower of two samples on a four-pixel grid. It can miss dim displays. No images are saved. The plugin logs up to 16 diagnostic lines with callback order, viewport and attachment type. Keep unrelated log content private.
 
-## Zibo 737-800
+## Boeing 737 family
 
-Update the plugin as described above. Check **OpenGlass 0.3.8** in Plugin Admin. With the cockpit powered and a route active, select **3D panel · lit**. Keep your saved crops or duplicate the sheet and crop one navigation display per window. Compare the solid magenta legs and turns with the cockpit on each side.
+OpenGlass 0.3.9 supports magenta route capture across the 737 family, including the default X-Plane 737-800, Zibo standard and 4K, and the LevelUp 600, 700, 800, 900 and 900ER.
 
-A pilot confirmed the route line on Zibo 4.05.35 during development. OpenGlass waits for later drawing on the 2048 × 2048 sheet when available. If only labels and dashed marks appear, check the plugin version and the same route in the cockpit. Report the aircraft build and display settings. Other variants and graphics configurations may differ.
+1. Update the plugin with X-Plane closed. After restarting, check for **OpenGlass 0.3.9** in Plugin Admin.
+2. With the cockpit powered and a route active, select **3D panel · lit**. Keep your saved crops if they line up. Otherwise duplicate the sheet and crop one navigation display per window.
+3. Compare the solid legs and turns with the cockpit on each side. Recheck the seat after switching models.
 
-## LevelUp 737-800
-
-Choose **3D panel · lit** and verify that the powered screens appear. Duplicate the panel and crop a different instrument from the same sheet in each window. Check both seats before saving. Recheck after a change of aircraft or resolution.
+A pilot confirmed the route on the Zibo 800 during development and on the LevelUp 700 with the 0.3.9 plugin. Other builds and display settings can differ. The aircraft must draw the route on a compatible lit panel. If only labels and dashed marks appear, report the aircraft build and display settings.
 
 ## Other capture options
 

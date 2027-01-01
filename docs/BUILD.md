@@ -1,8 +1,8 @@
-# Rebuild OpenGlass 0.3.8
+# Rebuild OpenGlass 0.3.9
 
 Run `dotnet run --project tests/PresenterTests.csproj -c Release -- --lan-only` for isolated LAN checks. They use a temporary settings file and loopback. The desktop protects the token and approved display keys together in `%LOCALAPPDATA%\OpenGlass\LanToken.dat` using Windows DPAPI for the current account. The headless and offline hosts ignore the desktop file. After publishing, `node tests/host-smoke.mjs` checks the embedded tablet viewer without a simulator.
 
-This release keeps the 0.3.4 Direct module and updates the X-Plane plugin to 0.3.8. At 16 FPS and above, two to four desktop feeds of at most 1,048,576 pixels each use separate transfer buffers, fences and sequence numbers. Each has a 64 MiB/s nominal limit and one pending copy. Older peers, large sheets, browser-only sources and recovery probes use the original shared channel. Lower load returns to a shared 12 FPS. Insane (30) remains session-only.
+This release keeps the 0.3.4 Direct module and updates the X-Plane plugin to 0.3.9. At 16 FPS and above, two to four desktop feeds of at most 1,048,576 pixels each use separate transfer buffers, fences and sequence numbers. Each has a 64 MiB/s nominal limit and one pending copy. Older peers, large sheets, browser-only sources and recovery probes use the original shared channel. Lower load returns to a shared 12 FPS. Insane (30) remains session-only.
 
 PresenterTests accepts `--scaling` for synthetic crop comparisons at four scales and `--paint-rate` for four 768-square synthetic deliveries painted into 384-square windows at a requested 16 Hz. The former writes sample PNGs in the working directory. The latter includes fixture generation in CPU time. Neither measures capture or simulator performance. Use `--xp-crops` with the X-Plane test fixture to check packed regions and camera pauses separately.
 
@@ -12,7 +12,7 @@ The optional Direct counters report the current rate and the number of rate chan
 
 The Direct host copies the complete image into an owned bitmap and swaps RGBA channels during that copy. The sequence must remain stable through the copy. A successful multi-view delivery lets the next request go out before the normal polling delay. One pending UI notification wakes the desktop for new Direct pixels. The timer still handles expiry, disconnects and X-Plane.
 
-With MSFS and OpenGlass closed, run the full suite below first. By default it tests the rebuilt native files. For the 0.3.8 release, add `-NativePackage <absolute-path-to-extracted-0.3.7-OpenGlass-folder>` to `Verify.ps1 -Full` in a scratch copy. This checks the two unchanged DLL hashes and reuses those files alongside the freshly built X-Plane plugin. For an optional desktop benchmark, run the following command in the same directory as Verify.ps1.
+With MSFS and OpenGlass closed, run the full suite below first. By default it tests the rebuilt native files. For the 0.3.9 release, add `-NativePackage <absolute-path-to-extracted-0.3.8-OpenGlass-folder>` to `Verify.ps1 -Full` in a scratch copy. This checks the two unchanged DLL hashes and reuses those files alongside the freshly built X-Plane plugin. To retain the exact 0.3.9 plugin tested in the simulator, also pass `-VerifiedPlugin <absolute-path-to-OpenGlass.xpl>`. The script verifies its SHA-256 before publishing. For an optional desktop benchmark, run the following command in the same directory as Verify.ps1.
 
 ~~~powershell
 dotnet run --project tests/PresenterTests.csproj -c Release -- --direct-rate 12 60
@@ -34,7 +34,7 @@ Build xplane/build.ps1 before publishing. The Windows resource identifies the XP
 
 The cursor path accepts mouse movement over live pixels in an interactive panel. The browser uses the same stream and touch authorization as a tap. Each viewer keeps one pending position and replaces it on faster moves. The host briefly reuses a verified connection for motion on the same viewer and source. A device change, page reload or expiry requires another match. Only a WASM instrument canvas receives these button-free mousemove events. Clicks preempt movement and always require independent proof.
 
-The 0.3.8 host uses the [MSFS 2024 Coherent GT debugger](https://docs.flightsimulator.com/msfs2024/html/6_Programming_APIs/JavaScript/Coherent_GT_Debugger.htm) for experimental instrument input. The Direct producer also supports the original v2 mapping. The local development interface may be unavailable on another installation or change in a future update. The desktop and browser send the same source coordinates. No desktop screenshot, pointer movement, foreground switch or calibration is required.
+The 0.3.9 host uses the [MSFS 2024 Coherent GT debugger](https://docs.flightsimulator.com/msfs2024/html/6_Programming_APIs/JavaScript/Coherent_GT_Debugger.htm) for experimental instrument input. The Direct producer also supports the original v2 mapping. The local development interface may be unavailable on another installation or change in a future update. The desktop and browser send the same source coordinates. No desktop screenshot, pointer movement, foreground switch or calibration is required.
 
 On a tap, `GaugePage` checks that the IPv4 listener on port 19999 belongs to FlightSimulator2024. The host connects on loopback only, filters the page list to the stock VCockpit instrument document and runs the embedded `GaugeAgent.js` with numeric arguments. The browser has no access to the debugger, page IDs, URLs or script selection through OpenGlass. Keep the simulator debugger private. Offline fixtures exercise the matching and input logic without connecting to a running simulator.
 
@@ -42,7 +42,7 @@ An 8 × 2 pixel marker temporarily identifies each candidate page of the right s
 
 The setup dialog checks Steam, registered Microsoft.Limitless package paths and Xbox library metadata. MSFS must be closed for installation or update. Install uses a non-overwriting move. Update requires the reviewed SHA-256 and recognized standalone product metadata, checks the package and staged copy, then uses File.Replace with a unique .bak file in the same folder. It verifies both files after replacement. Temporary-folder tests exercise both buttons, concurrent changes, locked files, conflicting modules and recovery. No update endpoint is exposed to viewers.
 
-For B738 with the Zibo systems plugin, the existing lit source can read its 2048-square texture at the window phase of the same cycle. The two-seat fixture checks late pixels in manual crops, the full preview and fallback if that callback is missed.
+The 0.3.9 plugin uses the existing lit source for the 737 family without requiring an aircraft plugin signature. It checks the selected texture against the panel dimensions at the gauge and window phases of the same cycle. The two-seat fixture checks late pixels in manual crops, aircraft changes, the full preview and fallback if that callback is missed.
 
 The Challenger requires CL60 and the hotstart.cl650 systems plugin. The producer uses source code 107 for a same-cycle late read of the primary 4096-square panel. The smaller region must never replace it. The host derives nine physical views from code 108 onward with transient IDs in 1,549,000,000–1,549,999,999. The isolated fixture tests the signature gate, extra viewport, view order, edges, pause and reload.
 

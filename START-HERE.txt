@@ -1,4 +1,4 @@
-OpenGlass 0.3.8
+OpenGlass 0.3.9
 Cockpit displays for MSFS 2024 and experimental X-Plane 12 on Windows x64
 
 OpenGlass shows the aircraft's own instrument images on other monitors or in
@@ -9,13 +9,13 @@ X-PLANE 12 UPDATE
 
 Save your profile, exit OpenGlass and close X-Plane. Extract the entire
 ZIP separately. Run OpenGlass.exe > XP12 setup > Update plugin > Recheck.
-Restart X-Plane and check for OpenGlass 0.3.8 in Plugin Admin. For the
-Zibo 737-800, use 3D panel · lit with your existing navigation display
+Restart X-Plane and check for OpenGlass 0.3.9 in Plugin Admin. For the
+737 family, use 3D panel · lit with your existing navigation display
 crops. Check the solid magenta route on each display. To roll back, close
 X-Plane and restore the previous plugin from OpenGlass Backups, then
 switch back to the previous app.
 
-MSFS UPDATES FROM 0.3.4 THROUGH 0.3.7
+MSFS UPDATES FROM 0.3.4 THROUGH 0.3.8
 
 Save your profile and exit the old host from the tray. Extract the whole
 ZIP separately and run OpenGlass.exe. Keep the MSFS module.
@@ -26,7 +26,7 @@ Reduced desktop windows filter fine details. Use 1:1 for native pixels.
 MSFS UPDATES FROM 0.3.1 THROUGH 0.3.3
 
 Save your profile and exit OpenGlass from the tray. Extract the complete
-0.3.8 ZIP to a new folder and run OpenGlass.exe. With MSFS fully
+0.3.9 ZIP to a new folder and run OpenGlass.exe. With MSFS fully
 closed, use MSFS setup > Update module for independent capture. Recheck
 for an exact match before starting MSFS.
 For rollback, close MSFS, exit OpenGlass, then use the previous app's
@@ -100,7 +100,7 @@ normally. OpenGlass never moves your camera or forces cockpit rendering.
 
 FlyJSim Q4XP
 
-1. With the 0.3.8 plugin installed, start the new
+1. With the 0.3.9 plugin installed, start the new
    desktop app with the Q4XP powered in the 3D cockpit.
 2. Select Q4XP Captain PFD and Captain MFD. Use + Add for Engine display,
    First officer MFD and First officer PFD. No pop-outs are needed.
@@ -178,7 +178,7 @@ LevelUp 737 users can continue with 3D panel lit and duplicate crops.
 
 ToLiss A319 and A321ceo/neo (experimental, offline tests only)
 
-1. Use the 0.3.8 plugin with the 0.3.8 host. Load the powered 3D cockpit
+1. Use the 0.3.9 plugin with the 0.3.9 host. Load the powered 3D cockpit
    with pop-outs closed. Wait for the A319, A321 or A21N code to settle.
 2. Select a panel or use + Add. Choose the ToLiss captain PFD and ND.
    The seven named views use the A320 crops. Verify each seat and edge.
@@ -187,7 +187,7 @@ ToLiss A319 and A321ceo/neo (experimental, offline tests only)
 
 ToLiss A330-900 v1.3 (experimental)
 
-1. Use the 0.3.8 plugin and 0.3.8 host at normal resolution. Let the
+1. Use the 0.3.9 plugin and 0.3.9 host at normal resolution. Let the
    3D cockpit finish loading before starting OpenGlass. Leave pop-outs closed.
 2. Select a panel or use + Add. Choose A330-900 Captain PFD, Captain ND,
    First officer PFD or ND, Upper ECAM or Lower ECAM. All six are view only.
@@ -196,7 +196,7 @@ ToLiss A330-900 v1.3 (experimental)
 
 ToLiss A320 and experimental A340-600
 
-1. Use the 0.3.8 plugin and OpenGlass.exe. Leave simulator pop-outs closed.
+1. Use the 0.3.9 plugin and OpenGlass.exe. Leave simulator pop-outs closed.
    Power the aircraft in 3D cockpit view. No other capture app is required.
 2. Select ToLiss Captain PFD and Captain ND, then add ECAM, first officer
    and standby displays. Check the captain ND range against the cockpit.

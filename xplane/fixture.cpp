@@ -20,7 +20,7 @@ static XPLMDrawCallback_f panelStart{}, panelEnd{};
 static bool toliss{}, refuseEnd{}, reduced{};
 static bool wrongSystems{};
 static bool hotStart{};
-static bool zibo{}, skipWindow{};
+static bool routeMarkers{}, skipWindow{};
 static int traces{};
 static XPLMAvionicsCallback_f avionics{};
 static XPLMFlightLoop_f loop{};
@@ -31,7 +31,6 @@ int XPLMGetDatai(XPLMDataRef ref) { return ref == reducedDisplays ? int(reduced)
     ref == renderType ? pass : unavailable ? 0 : int(framebuffer); }
 int XPLMGetDatab(XPLMDataRef,void* out,int,int) { memcpy(out,model,4); return 4; }
 XPLMPluginID XPLMFindPluginBySignature(const char* signature) {
-    if (!strcmp(signature,"zibomod.by.Zibo")) return zibo ? 49 : XPLM_NO_PLUGIN_ID;
     if (!strcmp(signature,"hotstart.cl650")) return hotStart ? 48 : XPLM_NO_PLUGIN_ID;
     if (!strcmp(signature,"XP11.ToLiss.Airbus.systems"))
         return toliss && (!strcmp(model,"A346") || !strcmp(model,"A339")) ? 45 : XPLM_NO_PLUGIN_ID;
@@ -139,6 +138,9 @@ static void finishToLiss() {
 }
 
 int main() {
+    for (auto code : {"B731","B732","B733","B734","B735","B736","B737","B738","B739",
+                      "B37M","B38M","B39M","B3XM","B73X"}) assert(is737(code));
+    for (auto code : {"","B73","B730","B738X","B763","B38","A320","B78X"}) assert(!is737(code));
     // Validate untrusted shared-memory rectangles before touching the GPU.
     static Shared packet{};
     Item item{123,2048,2048,87,0};
@@ -182,7 +184,7 @@ int main() {
     GLuint texture{};
     glGenTextures(1,&texture);
     glBindTexture(GL_TEXTURE_2D,texture);
-    glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,4096,4096,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
+    glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,width,height,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
     attach(0x8D40,0x8CE0,GL_TEXTURE_2D,texture,0);
     glReadBuffer(0x8CE0);
     glDrawBuffer(0x8CE0);
@@ -242,15 +244,15 @@ int main() {
             // PLANE_LOADED message. Keep the existing panel in both cases.
             if (command=='V' && !strcmp(model,"A321")) model="A21N";
             if (command=='D' && !strcmp(model,"A319")) { wrongSystems=false; toliss=true; }
-            if (strchr("47nstubeacdlmhwjk901NGHFCKzZ",command)) {
+            if (strchr("47nstubeacdlmhwjk901NGHFCKzZLMREBP",command)) {
                 painted=0;
-                bool wasSmall=!strcmp(model,"MD11") || zibo;
+                const int oldWidth=width, oldHeight=height;
                 XPluginReceiveMessage(0,XPLM_MSG_PLANE_UNLOADED,nullptr);
                 assert(!panelStart && !panelEnd && !early && !draw && !lateWindow);
                 traces=0;
                 unavailable=command=='n';
                 if (command!='s') {
-                    zibo=command=='z' || command=='Z';
+                    routeMarkers=strchr("zZLMREBP",command)!=nullptr;
                     skipWindow=command=='Z';
                     hotStart=command=='C';
                     toliss=strchr("tbwj901N",command)!=nullptr;
@@ -273,7 +275,12 @@ int main() {
                         command=='c' ? "E190" : command=='d' ? "E195" : "E19L";
                 }
                 if (command=='m') { model="MD11"; width=height=2048; }
-                if (zibo) { model="B738"; width=height=2048; }
+                if (routeMarkers && command!='s') {
+                    model=command=='L' ? "B736" : command=='M' ? "B737" :
+                        command=='R' || command=='E' ? "B739" : command=='P' ? "B732" : "B738";
+                    width=2048;
+                    height=command=='P' ? 4096 : 2048;
+                }
                 if (command=='h') { model="DH8D"; width=height=4096; }
                 if (command=='C' || command=='K') { model="CL60"; width=height=4096; }
                 if (command=='j' || command=='k') { model="A339"; width=height=4096; }
@@ -282,9 +289,8 @@ int main() {
                     model=command=='0' ? "A320" : strchr("9G",command) ? "A319" :
                         strchr("1H",command) ? "A321" : "A21N";
                 }
-                if (wasSmall != (!strcmp(model,"MD11") || zibo)) {
-                    int side=wasSmall?4096:2048;
-                    glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,side,side,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
+                if (width!=oldWidth || height!=oldHeight) {
+                    glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,width,height,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
                     painted=0;
                 }
                 XPluginReceiveMessage(0,XPLM_MSG_PLANE_LOADED,nullptr);
@@ -294,7 +300,7 @@ int main() {
             loop(0,0,0,nullptr);
             if (view) {
                 assert(draw && registered == 21);
-                if (!strcmp(model,"B738")) assert(bool(lateWindow)==zibo);
+                if (is737(model)) assert(lateWindow);
                 glViewport(0,0,width,height);
                 // Distinct colors in GL bottom and top halves. Clear once per change.
                 bool testPanel = toliss && strcmp(model,"A339") && view->timing==2;
@@ -345,7 +351,7 @@ int main() {
                     painted=width;
                 }
                 if (!testPanel && !exterior) {
-                    if (zibo) {
+                    if (routeMarkers) {
                         glClearColor(0,0,0,1);
                         glClear(GL_COLOR_BUFFER_BIT);
                         glEnable(GL_SCISSOR_TEST);
@@ -353,10 +359,10 @@ int main() {
                         glClearColor(0,1,0,1);
                         glClear(GL_COLOR_BUFFER_BIT);
                         glDisable(GL_SCISSOR_TEST);
-                    } else if (lateWindow && (toliss || hotStart || width==2048)) {
+                    } else if (lateWindow && (toliss || hotStart || !strcmp(model,"MD11"))) {
                         glClearColor(0,0,0,1);
                         glClear(GL_COLOR_BUFFER_BIT);
-                    } else if (lateWindow) {
+                    } else if (lateWindow && !is737(model)) {
                         // Captain map absent until after the gauge callback.
                         glEnable(GL_SCISSOR_TEST);
                         glScissor(581,190,512,501);
@@ -377,15 +383,17 @@ int main() {
                     draw(xplm_Phase_Gauges,0,nullptr);
                 }
                 if (lateWindow && !exterior && !skipWindow) {
-                    if (zibo) {
+                    if (routeMarkers) {
                         // Two thin markers at different local offsets, absent at Gauges.
                         glEnable(GL_SCISSOR_TEST);
                         glClearColor(1,0,1,1);
-                        glScissor(763,2048-1320,2,120);
+                        glScissor(763,height-1320,2,120);
                         glClear(GL_COLOR_BUFFER_BIT);
-                        glScissor(788,2048-1832,2,120);
+                        glScissor(788,height-1832,2,120);
                         glClear(GL_COLOR_BUFFER_BIT);
                         glDisable(GL_SCISSOR_TEST);
+                    } else if (is737(model)) {
+                        // Keep the original default 737 colors for the generic crop tests.
                     } else if (toliss) {
                         finishToLiss();
                     } else if (hotStart) {

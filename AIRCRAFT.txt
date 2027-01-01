@@ -1,4 +1,4 @@
-OpenGlass 0.3.8   /   Aircraft and input guide
+OpenGlass 0.3.9   /   Aircraft and input guide
 ==============================================
 
 These observations span earlier builds and owner tests. They describe
@@ -36,7 +36,9 @@ Custom add-ons sometimes need their own capture timing or named crops.
 Try the lit 3D panel first when no named source appears.
 
   Zibo 737-800 (4.05.35)        Lit sheet, manual crops, route line confirmed
-  LevelUp 737-800                Lit sheet, manual crops
+  LevelUp 737-700                Route line confirmed with plugin 0.3.9
+  LevelUp 600/800/900/900ER      Lit sheet, manual crops
+  Default 737-800                Lit sheet, manual crops
   ToLiss A320neo and A320ceo     Named displays
   ToLiss A340-600                Named displays
   ToLiss A330-900                Separate devices, normal resolution
@@ -58,9 +60,10 @@ Additional model rules still need real aircraft reports
   X-Crafts E170, E195 and Lineage 1000
   FlightFactor 777-300ER, plus checklist input on the 777-200ER
 
-For the Zibo route fix, update the XP12 plugin to 0.3.8. Some panels pause
-in outside views. A Paused image is frozen. Return to the 3D cockpit to
-resume. For the A330, start with native pop-outs closed. See the stability
+The 0.3.9 plugin supports route capture across the 737 family. Check
+both sides against the cockpit. Live testing covered selected variants.
+Some panels pause in outside views. A Paused image is frozen.
+Return to the 3D cockpit to resume. For the A330, start with native pop-outs closed. See the stability
 note and model-specific setup in X-Plane/GUIDE.md.
 
 Help improve coverage

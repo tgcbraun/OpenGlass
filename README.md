@@ -13,11 +13,14 @@ Put your aircraft’s own cockpit displays on extra monitors, a tablet or a phon
 3. Load a powered aircraft and select a source in OpenGlass. Check the instrument and seat in the full preview. Drag a rectangle around the instrument and move its window to another display.
 4. If one image contains several instruments, use **Duplicate** and give each window its own crop. **Save as** keeps the layout. **Fly** hides the editor. Use **Ctrl+Alt+F9** to return to Edit with the default shortcut.
 
-**Upgrading to 0.3.8?** Exit the previous app and extract the full ZIP to a new folder. Close X-Plane and choose **XP12 setup → Update plugin → Recheck** in the new app. Keep the 0.3.4 MSFS module. If upgrading from 0.3.3 or earlier, close MSFS and choose **MSFS setup → Update module → Recheck** to enable independent capture. Update the optional startup path if needed.
+**Upgrading to 0.3.9?** Exit the previous app and extract the full ZIP to a new folder. Close X-Plane and choose **XP12 setup → Update plugin → Recheck** in the new app. Keep the 0.3.4 MSFS module. If upgrading from 0.3.3 or earlier, close MSFS and choose **MSFS setup → Update module → Recheck** to enable independent capture. Update the optional startup path if needed.
 
-## What’s new in 0.3.8
+## What’s new in 0.3.9
 
-The Zibo 737-800 navigation displays now show the solid magenta route between waypoints. Update the X-Plane plugin and keep your existing **3D panel · lit** crops. See the [Zibo guide](docs/X-PLANE.md#zibo-737-800) for a cockpit comparison.
+- OpenGlass now supports magenta route capture across the Boeing 737 family in X-Plane 12, including the default 737-800, Zibo standard and 4K, and LevelUp 600, 700, 800, 900 and 900ER.
+- With X-Plane closed, choose **XP12 setup → Update plugin → Recheck**. Keep using **3D panel · lit** and your existing crops. The MSFS module is unchanged.
+
+[Check your 737 navigation displays](docs/X-PLANE.md#boeing-737-family)
 
 ### Included from 0.3.7
 

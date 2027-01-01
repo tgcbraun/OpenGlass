@@ -1,5 +1,10 @@
 # Changelog
 
+## OpenGlass 0.3.9
+
+- OpenGlass now supports magenta route capture across the Boeing 737 family in X-Plane 12, including the default 737-800, Zibo standard and 4K, and LevelUp 600, 700, 800, 900 and 900ER.
+- With X-Plane closed, choose **XP12 setup → Update plugin → Recheck**. Keep using **3D panel · lit** and your existing crops. The MSFS module is unchanged.
+
 ## OpenGlass 0.3.8
 
 - Restored the solid magenta route on Zibo 737-800 navigation displays. The X-Plane plugin reads the lit panel after the aircraft draws the route. Keep using **3D panel · lit** and your existing crops.

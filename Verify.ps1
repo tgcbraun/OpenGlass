@@ -1,4 +1,4 @@
-param([switch]$Full,[string]$NativePackage)
+param([switch]$Full,[string]$NativePackage,[string]$VerifiedPlugin)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 function Assert-OfflineFixtureSafe {
@@ -17,7 +17,7 @@ try {
     pwsh -NoProfile -File ./graphics/scripts/build.ps1
     pwsh -NoProfile -File ./xplane/build.ps1 -Test
     if ($NativePackage) {
-        # Keep the rebuilt XP12 plugin. Reuse only the two unchanged DLLs.
+        # Reuse the two unchanged DLLs from the previous release.
         $native=@(
             @('Module/OpenGlass.Capture.dll','graphics/build/dxgi.dll','336BBAEA18FE82B1636467AE6FAE43D3C89DB8347675EC7B11D8DB0F9E0C2318'),
             @('OpenGlass.Windows.dll','xplane/build/OpenGlass.Windows.dll','FB6CCA8269A6BBBEC7489093B93EEB597A34E4651F8A0B03D7648F77FCE4F368')
@@ -28,6 +28,13 @@ try {
             Copy-Item -LiteralPath $file -Destination $entry[1] -Force
         }
         Copy-Item -LiteralPath graphics/build/dxgi.dll -Destination graphics/build/standalone-test/version.dll -Force
+    }
+    if ($VerifiedPlugin) {
+        # Preserve the exact 0.3.9 plugin tested in X-Plane, including its build timestamp.
+        if ((Get-FileHash -LiteralPath $VerifiedPlugin).Hash -ne '1CF16B5F8C8F84E1EF6FAADC2A7CB695C89CEE8BA031ED7943DB98ED7392089B') {
+            throw 'Unexpected X-Plane plugin'
+        }
+        Copy-Item -LiteralPath $VerifiedPlugin -Destination xplane/build/OpenGlass.xpl -Force
     }
     pwsh -NoProfile -File ./Publish.ps1
     Assert-OfflineFixtureSafe
