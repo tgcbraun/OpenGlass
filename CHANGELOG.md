@@ -1,5 +1,10 @@
 # Changelog
 
+## OpenGlass 0.3.8
+
+- Restored the solid magenta route on Zibo 737-800 navigation displays. The X-Plane plugin reads the lit panel after the aircraft draws the route. Keep using **3D panel · lit** and your existing crops.
+- Close X-Plane and use **XP12 setup → Update plugin → Recheck** in OpenGlass 0.3.8. The MSFS module is unchanged.
+
 ## OpenGlass 0.3.7
 
 - Bookmark the tablet link once. OpenGlass remembers the LAN token, approved displays it can verify and their touch permissions by default. LAN still starts off.

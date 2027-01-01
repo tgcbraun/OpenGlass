@@ -20,6 +20,7 @@ static XPLMDrawCallback_f panelStart{}, panelEnd{};
 static bool toliss{}, refuseEnd{}, reduced{};
 static bool wrongSystems{};
 static bool hotStart{};
+static bool zibo{}, skipWindow{};
 static int traces{};
 static XPLMAvionicsCallback_f avionics{};
 static XPLMFlightLoop_f loop{};
@@ -30,6 +31,7 @@ int XPLMGetDatai(XPLMDataRef ref) { return ref == reducedDisplays ? int(reduced)
     ref == renderType ? pass : unavailable ? 0 : int(framebuffer); }
 int XPLMGetDatab(XPLMDataRef,void* out,int,int) { memcpy(out,model,4); return 4; }
 XPLMPluginID XPLMFindPluginBySignature(const char* signature) {
+    if (!strcmp(signature,"zibomod.by.Zibo")) return zibo ? 49 : XPLM_NO_PLUGIN_ID;
     if (!strcmp(signature,"hotstart.cl650")) return hotStart ? 48 : XPLM_NO_PLUGIN_ID;
     if (!strcmp(signature,"XP11.ToLiss.Airbus.systems"))
         return toliss && (!strcmp(model,"A346") || !strcmp(model,"A339")) ? 45 : XPLM_NO_PLUGIN_ID;
@@ -240,14 +242,16 @@ int main() {
             // PLANE_LOADED message. Keep the existing panel in both cases.
             if (command=='V' && !strcmp(model,"A321")) model="A21N";
             if (command=='D' && !strcmp(model,"A319")) { wrongSystems=false; toliss=true; }
-            if (strchr("47nstubeacdlmhwjk901NGHFCK",command)) {
+            if (strchr("47nstubeacdlmhwjk901NGHFCKzZ",command)) {
                 painted=0;
-                bool wasRotate=!strcmp(model,"MD11");
+                bool wasSmall=!strcmp(model,"MD11") || zibo;
                 XPluginReceiveMessage(0,XPLM_MSG_PLANE_UNLOADED,nullptr);
                 assert(!panelStart && !panelEnd && !early && !draw && !lateWindow);
                 traces=0;
                 unavailable=command=='n';
                 if (command!='s') {
+                    zibo=command=='z' || command=='Z';
+                    skipWindow=command=='Z';
                     hotStart=command=='C';
                     toliss=strchr("tbwj901N",command)!=nullptr;
                     wrongSystems=command=='G' || command=='H';
@@ -269,6 +273,7 @@ int main() {
                         command=='c' ? "E190" : command=='d' ? "E195" : "E19L";
                 }
                 if (command=='m') { model="MD11"; width=height=2048; }
+                if (zibo) { model="B738"; width=height=2048; }
                 if (command=='h') { model="DH8D"; width=height=4096; }
                 if (command=='C' || command=='K') { model="CL60"; width=height=4096; }
                 if (command=='j' || command=='k') { model="A339"; width=height=4096; }
@@ -277,8 +282,8 @@ int main() {
                     model=command=='0' ? "A320" : strchr("9G",command) ? "A319" :
                         strchr("1H",command) ? "A321" : "A21N";
                 }
-                if (wasRotate != (!strcmp(model,"MD11"))) {
-                    int side=wasRotate?4096:2048;
+                if (wasSmall != (!strcmp(model,"MD11") || zibo)) {
+                    int side=wasSmall?4096:2048;
                     glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,side,side,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
                     painted=0;
                 }
@@ -289,6 +294,7 @@ int main() {
             loop(0,0,0,nullptr);
             if (view) {
                 assert(draw && registered == 21);
+                if (!strcmp(model,"B738")) assert(bool(lateWindow)==zibo);
                 glViewport(0,0,width,height);
                 // Distinct colors in GL bottom and top halves. Clear once per change.
                 bool testPanel = toliss && strcmp(model,"A339") && view->timing==2;
@@ -339,7 +345,15 @@ int main() {
                     painted=width;
                 }
                 if (!testPanel && !exterior) {
-                    if (lateWindow && (toliss || hotStart || width==2048)) {
+                    if (zibo) {
+                        glClearColor(0,0,0,1);
+                        glClear(GL_COLOR_BUFFER_BIT);
+                        glEnable(GL_SCISSOR_TEST);
+                        glScissor(0,0,8,height);
+                        glClearColor(0,1,0,1);
+                        glClear(GL_COLOR_BUFFER_BIT);
+                        glDisable(GL_SCISSOR_TEST);
+                    } else if (lateWindow && (toliss || hotStart || width==2048)) {
                         glClearColor(0,0,0,1);
                         glClear(GL_COLOR_BUFFER_BIT);
                     } else if (lateWindow) {
@@ -362,8 +376,17 @@ int main() {
                     pass=1;
                     draw(xplm_Phase_Gauges,0,nullptr);
                 }
-                if (lateWindow && !exterior) {
-                    if (toliss) {
+                if (lateWindow && !exterior && !skipWindow) {
+                    if (zibo) {
+                        // Two thin markers at different local offsets, absent at Gauges.
+                        glEnable(GL_SCISSOR_TEST);
+                        glClearColor(1,0,1,1);
+                        glScissor(763,2048-1320,2,120);
+                        glClear(GL_COLOR_BUFFER_BIT);
+                        glScissor(788,2048-1832,2,120);
+                        glClear(GL_COLOR_BUFFER_BIT);
+                        glDisable(GL_SCISSOR_TEST);
+                    } else if (toliss) {
                         finishToLiss();
                     } else if (hotStart) {
                         // Colored edges on the completed sheet, after the last gauge draw.

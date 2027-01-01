@@ -1,4 +1,4 @@
-// OpenGlass 0.3.1 experimental X-Plane producer. Independent of MSFS Direct.
+// OpenGlass 0.3.8 experimental X-Plane producer. Independent of MSFS Direct.
 #define NOMINMAX
 #include <windows.h>
 #include <algorithm>
@@ -72,13 +72,15 @@ enum Issue { NoFbo=1, WrongBuffer=2, Size=4, Graphics=8, Transfer=16, DrawUnavai
 
 // Check for late draws on Rotate, Q4XP, Hot Start and ToLiss sheets. Keep the requested
 // sheet attachment for one frame. A339 separate devices use a339.h instead.
-enum PanelKind { NoPanel=0, RotateLit=65, Q4Lit=77, ToLissLit=78, ToLissReduced=79, A339Lit=87, CL650Lit=107 };
+// Zibo keeps the ordinary lit catalog entry and its manual crop coordinates.
+enum PanelKind { ZiboLit=-1, NoPanel=0, RotateLit=65, Q4Lit=77, ToLissLit=78, ToLissReduced=79, A339Lit=87, CL650Lit=107 };
 PanelKind lateKind{};
 XPLMDataRef reducedDisplays{};
-int lateSide() { return lateKind==RotateLit ? 2048 : 4096; }
+int lateSide() { return lateKind==RotateLit || lateKind==ZiboLit ? 2048 : 4096; }
 bool lateRegistered{};
 struct LatePanel { GLuint name; int cycle; DWORD time; LONG request; int index; };
 LatePanel late{};
+bool ziboFallback{}, ziboLogged{};
 bool validPanel(GLuint name) {
     if (!name || !glIsTexture(name) || !gpu.textureLevel || !gpu.textureImage) return false;
     GLint w{},h{},depth{};
@@ -86,6 +88,16 @@ bool validPanel(GLuint name) {
     gpu.textureLevel(name,0,GL_TEXTURE_HEIGHT,&h);
     gpu.textureLevel(name,0,0x8071,&depth); // GL_TEXTURE_DEPTH
     return w==lateSide() && h==lateSide() && depth==1;
+}
+
+GLuint panelTexture(GLint target) {
+    if (!gpu.attachment || target<0x8CE0 || target>0x8CFF) return 0;
+    GLint type{},name{},level{};
+    gpu.attachment(0x8CA8,target,0x8CD0,&type);
+    if (type!=GL_TEXTURE) return 0;
+    gpu.attachment(0x8CA8,target,0x8CD1,&name);
+    gpu.attachment(0x8CA8,target,0x8CD2,&level);
+    return !level && validPanel(GLuint(name)) ? GLuint(name) : 0;
 }
 
 void submit(Item item, GLint x, GLint y, DWORD now, GLuint texture, const Batch& batch,
@@ -118,9 +130,14 @@ int afterPanel(XPLMDrawingPhase,int,void*) {
     if (now-panel.time>200 || now-DWORD(view->heartbeat)>3000 ||
         panel.cycle!=XPLMGetCycleNumber() || gpu.context!=wglGetCurrentContext() || !validPanel(panel.name)) {
         issues |= LateExpired;
+        if (lateKind==ZiboLit) ziboFallback=true;
         return 1;
     }
     capture(surfaces[panel.index].item,0,0,now,panel.name);
+    if (lateKind==ZiboLit && gpu.sync && !ziboLogged) {
+        ziboLogged=true;
+        XPLMDebugString("OpenGlass Zibo: 2048 lit panel read issued at window phase.\n");
+    }
     return 1;
 }
 
@@ -236,7 +253,8 @@ void observe(int index) {
     // Check geometry before every readback and periodically while idle.
     const auto request = view->request;
     const bool ready = request && request == s.item.id && !gpu.sync && Clock::now()>=nextCopy;
-    const bool latePass = (index==0 || (index==1 && probing && lateKind==RotateLit)) && lateRegistered && lateKind;
+    const bool latePass = (index==0 || (index==1 && probing && lateKind==RotateLit)) &&
+        lateRegistered && lateKind && lateKind!=ZiboLit;
     const bool lateRequest = latePass && request && request==surfaces[Late+index].item.id &&
         !gpu.sync && Clock::now()>=nextCopy;
     if (!ready && !lateRequest && !trace && s.item.id && now-s.seen < 200) return;
@@ -274,6 +292,23 @@ void observe(int index) {
     }
     s.keep = s.seen = now;
     ++s.item.updates;
+    // Zibo can add ND symbology after Gauges. Defer just the selected lit
+    // sheet, using the existing request and one PBO for both seats. If the
+    // bridge lacks a usable attachment or misses Window, keep Gauges working.
+    if (index==0 && lateKind==ZiboLit && lateRegistered && ready && request==s.item.id &&
+        w==lateSide() && h==lateSide() && !box[0] && !box[1]) {
+        const int cycle=XPLMGetCycleNumber();
+        if (late.name && late.cycle!=cycle) { issues|=LateExpired; ziboFallback=true; }
+        late={};
+        if (!ziboFallback) {
+            if (auto name=panelTexture(target)) {
+                late={name,cycle,now,request,index};
+                return;
+            }
+            issues|=LateAttachment;
+        }
+        ziboFallback=false;
+    }
     if (latePass && w==lateSide() && h==lateSide() && !box[0] && !box[1]) {
         auto& du=surfaces[Late+index];
         // A resolution change relocates the six ToLiss DUs within the same
@@ -282,22 +317,14 @@ void observe(int index) {
             ? ToLissReduced : lateKind+index;
         if (du.item.id && (du.item.flags>>17)!=code) { du={}; late={}; gpu.pending={}; }
         if (!du.item.id || now-du.keep>2500 || lateRequest) {
-            GLint type{},name{},level{};
-            if (gpu.attachment && target>=0x8CE0 && target<=0x8CFF) {
-                gpu.attachment(0x8CA8,target,0x8CD0,&type);
-                if (type==GL_TEXTURE) {
-                    gpu.attachment(0x8CA8,target,0x8CD1,&name);
-                    gpu.attachment(0x8CA8,target,0x8CD2,&level);
-                }
-            }
-            const bool valid=!level && validPanel(GLuint(name));
-            if (lateKind==A339Lit) a339.panelName=valid ? GLuint(name) : 0;
-            if (!valid) {
+            const GLuint name=panelTexture(target);
+            if (lateKind==A339Lit) a339.panelName=name;
+            if (!name) {
                 issues |= LateAttachment;
                 du={};
             } else if (!du.item.id || now-du.keep>2500) {
                 du.item={1000000000 + (++view->serial & 0x1fffffff),w,h,87|256|65536|(code<<17),0};
-            } else if (lateRequest && request==du.item.id) late={GLuint(name),XPLMGetCycleNumber(),now,request,Late+index};
+            } else if (lateRequest && request==du.item.id) late={name,XPLMGetCycleNumber(),now,request,Late+index};
         }
         if (du.item.id) { du.keep=du.seen=now; ++du.item.updates; }
     }
@@ -343,6 +370,7 @@ void listen(bool on) {
         if (!retry) {
             a339={};
             lateKind=NoPanel;
+            ziboFallback=ziboLogged=false;
             reducedDisplays=nullptr;
             if (!strcmp(code,"MD11") &&
                 XPLMFindPluginBySignature("Rotate.MD-11.Core")!=XPLM_NO_PLUGIN_ID) lateKind=RotateLit;
@@ -351,6 +379,8 @@ void listen(bool on) {
             if (!strcmp(code,"A339") &&
                 XPLMFindPluginBySignature("XP11.ToLiss.Airbus.systems")!=XPLM_NO_PLUGIN_ID) lateKind=A339Lit;
         }
+        if (!strcmp(code,"B738") &&
+            XPLMFindPluginBySignature("zibomod.by.Zibo")!=XPLM_NO_PLUGIN_ID) lateKind=ZiboLit;
         if (!strcmp(code,"CL60") &&
             XPLMFindPluginBySignature("hotstart.cl650")!=XPLM_NO_PLUGIN_ID) lateKind=CL650Lit;
         if (auto signature=toLissSheetSignature(code);
@@ -426,7 +456,7 @@ void listen(bool on) {
 }
 
 PLUGIN_API int XPluginStart(char* name,char* signature,char* description) {
-    strcpy_s(name,256,"OpenGlass 0.3.1");
+    strcpy_s(name,256,"OpenGlass 0.3.8");
     strcpy_s(signature,256,"org.openglass.panels");
     strcpy_s(description,256,"Experimental local, view-only cockpit panels for OpenGlass.");
     return 1;
@@ -441,7 +471,7 @@ PLUGIN_API int XPluginEnable() {
     loading = false;
     enabled = true;
     XPLMRegisterFlightLoopCallback(tick,.1f,nullptr);
-    XPLMDebugString("OpenGlass 0.3.1 enabled. Waiting for the desktop host.\n");
+    XPLMDebugString("OpenGlass 0.3.8 enabled. Waiting for the desktop host.\n");
     return 1;
 }
 PLUGIN_API void XPluginReceiveMessage(XPLMPluginID from,int message,void* param) {

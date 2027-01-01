@@ -1,7 +1,7 @@
 #include <winver.h>
 1 VERSIONINFO
-FILEVERSION 0,3,1,0
-PRODUCTVERSION 0,3,1,0
+FILEVERSION 0,3,8,0
+PRODUCTVERSION 0,3,8,0
 FILEOS VOS_NT_WINDOWS32
 FILETYPE VFT_DLL
 BEGIN
@@ -13,8 +13,8 @@ BEGIN
    VALUE "FileDescription", "OpenGlass cockpit capture for X-Plane 12"
    VALUE "OriginalFilename", "OpenGlass.xpl"
    VALUE "InternalName", "org.openglass.panels"
-   VALUE "ProductVersion", "0.3.1"
-   VALUE "FileVersion", "0.3.1"
+   VALUE "ProductVersion", "0.3.8"
+   VALUE "FileVersion", "0.3.8"
   END
  END
  BLOCK "VarFileInfo"

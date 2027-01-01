@@ -315,6 +315,31 @@ static partial class PresenterTests
             Sample(feed.Image!,1000,1600,0,0,255);
             broker.Release(feed);
             Console.WriteLine("B738 manual Fly crops, exterior hold, resume and full edit preview passed.");
+            foreach (char command in new[]{'z','Z'})
+            {
+                fixture.StandardInput.Write(command);
+                fixture.StandardInput.Flush();
+                Until(()=>source.Targets.Length==3 && source.Targets.All(t=>t.Id!=lit.Id));
+                lit=source.Targets.Single(t=>t.Hint=="3D panel · lit");
+                feed=broker.Subscribe(lit);
+                a=new(512,1024,512,512);
+                b=new(512,1536,512,512);
+                feed.FlightCrops=[new(lit.Id,a),new(lit.Id,b)];
+                Until(()=>feed.ForCrop(a)!=null && feed.ForCrop(b)!=null);
+                Check(source.Native!.LastPacked && source.Native.LastBytes==2*512*512*4,"Packed Zibo seats");
+                int magenta=command=='z' ? 255 : 0;
+                Sample(feed.ForCrop(a)!,251,200,magenta,0,magenta);
+                Sample(feed.ForCrop(b)!,276,200,magenta,0,magenta);
+                Sample(feed.ForCrop(a)!,276,200,0,0,0);
+                Sample(feed.ForCrop(b)!,251,200,0,0,0);
+                feed.FlightCrops=[];
+                Until(()=>feed.Image?.Width==2048);
+                Sample(feed.Image!,0,100,0,255,0);
+                Sample(feed.Image!,763,1224,magenta,0,magenta);
+                Sample(feed.Image!,788,1736,magenta,0,magenta);
+                broker.Release(feed);
+            }
+            Console.WriteLine("Zibo late lit pixels on both packed seats, full preview and missed-window fallback passed.");
         }
         finally
         {

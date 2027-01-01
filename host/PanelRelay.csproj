@@ -2,7 +2,7 @@
   <PropertyGroup>
     <TargetFramework>net10.0-windows</TargetFramework>
     <OutputType>WinExe</OutputType>
-    <Version>0.3.7</Version>
+    <Version>0.3.8</Version>
     <Product>OpenGlass</Product>
     <AssemblyName>OpenGlass</AssemblyName>
     <RootNamespace>PanelRelay</RootNamespace>
